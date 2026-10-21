@@ -1,6 +1,15 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+// Every procedural mesh in the game. All of them carry UVs and tangents: the
+// built-in Standard shader cannot map a texture without UVs, and lights a
+// _BumpMap wrongly without tangents. The UV contract textures are authored
+// against:
+//   cube / hull  — a full 0..1 quad per face
+//   cone / drum  — u wraps the circumference, v runs along the length
+//   spheres      — longitude/latitude (u around Y, v south pole to north)
+// Note for texture authors: CubeMesh is also the kilometres-wide ground plane
+// in SurfaceWorld, so anything tiling must set mainTextureScale per use.
 public static class MeshFactory
 {
     static Mesh cube;
@@ -10,6 +19,7 @@ public static class MeshFactory
     {
         if (cube != null) return cube;
         var v = new List<Vector3>();
+        var uv = new List<Vector2>();
         var t = new List<int>();
         var normals = new[]
         {
@@ -23,35 +33,177 @@ public static class MeshFactory
             int b = v.Count;
             v.Add((n - u - w) * 0.5f); v.Add((n - u + w) * 0.5f);
             v.Add((n + u + w) * 0.5f); v.Add((n + u - w) * 0.5f);
+            // Texture u follows the face's u axis, v follows w — u x w = n on
+            // every face, so no face comes out mirrored.
+            uv.Add(new Vector2(0f, 0f)); uv.Add(new Vector2(0f, 1f));
+            uv.Add(new Vector2(1f, 1f)); uv.Add(new Vector2(1f, 0f));
             t.AddRange(new[] { b, b + 2, b + 1, b, b + 3, b + 2 });
         }
-        cube = Build("Cube", v.ToArray(), t.ToArray());
+        cube = Build("Cube", v.ToArray(), t.ToArray(), uv.ToArray());
         return cube;
     }
 
-    // Capped truncated cone along +Z: radius r0 at z=0, r1 at z=height.
-    public static Mesh CreateCone(float r0, float r1, float height, int segs = 16)
+    static readonly Dictionary<float, Mesh> chamfers = new Dictionary<float, Mesh>();
+
+    // Unit cube with its four Z-parallel edges cut back by c: a chamfered beam.
+    // Hard-edged like CubeMesh and UV'd per face (0..1 on the four main flats
+    // and both caps, narrower on the bevels to hold texel density), so the
+    // block textures map as they do on a cube — which is why this
+    // exists instead of an 8-segment drum, whose UV wraps the circumference and
+    // would smear a panel map around the block. Max extent stays 0.5, so a
+    // chamfered block still fits inside its grid cell; the cut edges leave
+    // V-grooves between neighbours that read as panelled plating.
+    public static Mesh ChamferMesh(float c = 0.14f)
     {
-        var v = new List<Vector3>();
-        var t = new List<int>();
+        Mesh hit;
+        if (chamfers.TryGetValue(c, out hit) && hit != null) return hit;
+
+        float e = 0.5f - Mathf.Clamp(c, 0.02f, 0.45f);
+        var p = new[] // cross-section, counter-clockwise from the +X flat
+        {
+            new Vector2( 0.5f, -e), new Vector2( 0.5f,  e),
+            new Vector2( e,  0.5f), new Vector2(-e,  0.5f),
+            new Vector2(-0.5f,  e), new Vector2(-0.5f, -e),
+            new Vector2(-e, -0.5f), new Vector2( e, -0.5f),
+        };
+        var v  = new List<Vector3>();
+        var n  = new List<Vector3>();
+        var uv = new List<Vector2>();
+        var t  = new List<int>();
+
+        for (int i = 0; i < 8; i++) // side faces: one quad each, u across, v along Z
+        {
+            Vector2 a = p[i], b = p[(i + 1) % 8];
+            Vector2 d = b - a;
+            var nrm = new Vector3(d.y, -d.x, 0f).normalized; // outward for CCW
+            // The four main flats take a full 0..1; the narrow bevels take the
+            // same texels per metre instead of squashing a whole tile into
+            // 0.2 m, which would streak a rivet row down every cut edge.
+            float u1 = d.magnitude / (e * 2f);
+            int o = v.Count;
+            v.Add(new Vector3(a.x, a.y, -0.5f)); v.Add(new Vector3(a.x, a.y, 0.5f));
+            v.Add(new Vector3(b.x, b.y,  0.5f)); v.Add(new Vector3(b.x, b.y, -0.5f));
+            for (int k = 0; k < 4; k++) n.Add(nrm);
+            uv.Add(new Vector2(0f, 0f));  uv.Add(new Vector2(0f, 1f));
+            uv.Add(new Vector2(u1, 1f)); uv.Add(new Vector2(u1, 0f));
+            t.AddRange(new[] { o, o + 2, o + 1, o, o + 3, o + 2 });
+        }
+        for (int s = -1; s <= 1; s += 2) // the two octagonal end caps, box-mapped
+        {
+            float z = 0.5f * s;
+            int c0 = v.Count;
+            v.Add(new Vector3(0f, 0f, z)); n.Add(new Vector3(0f, 0f, s));
+            uv.Add(new Vector2(0.5f, 0.5f));
+            for (int i = 0; i < 8; i++)
+            {
+                v.Add(new Vector3(p[i].x, p[i].y, z)); n.Add(new Vector3(0f, 0f, s));
+                uv.Add(new Vector2(0.5f + p[i].x * s, 0.5f + p[i].y)); // s: never mirrored
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                int i0 = c0 + 1 + i, j0 = c0 + 1 + (i + 1) % 8;
+                if (s > 0) t.AddRange(new[] { c0, i0, j0 });
+                else       t.AddRange(new[] { c0, j0, i0 });
+            }
+        }
+        var m = Build("Chamfer", v.ToArray(), t.ToArray(), uv.ToArray(), n.ToArray());
+        chamfers[c] = m;
+        return m;
+    }
+
+    // Cones are asked for by the same handful of shapes thousands of times a
+    // session (every block on every ship), and each call used to allocate a
+    // fresh mesh. Cache them — nothing mutates a returned cone.
+    static readonly Dictionary<string, Mesh> cones = new Dictionary<string, Mesh>();
+
+    // Capped truncated cone along +Z: radius r0 at z=0, r1 at z=height.
+    // smooth=false gives flat-shaded facets, which is what makes a low-segment
+    // drum read as a machined prism instead of a lumpy cylinder.
+    public static Mesh CreateCone(float r0, float r1, float height, int segs = 16, bool smooth = true)
+    {
+        string key = $"{r0}|{r1}|{height}|{segs}|{smooth}";
+        Mesh hit;
+        if (cones.TryGetValue(key, out hit) && hit != null) return hit;
+
+        var v  = new List<Vector3>();
+        var n  = new List<Vector3>();
+        var uv = new List<Vector2>();
+        var t  = new List<int>();
+        // Side normal of a truncated cone is (height*cos, height*sin, -dr):
+        // setting it analytically beats RecalculateNormals, which would crease
+        // the duplicated seam column and soften the cap rims.
+        float nr = height, nz = r0 - r1;
+
+        if (smooth)
+        {
+            // segs+1 columns — the last repeats the first at u=1 so the
+            // texture does not run backwards across the seam.
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = i * Mathf.PI * 2f / segs;
+                Ring(v, n, uv, a, r0, r1, height,
+                     new Vector3(nr * Mathf.Cos(a), nr * Mathf.Sin(a), nz).normalized,
+                     i / (float)segs);
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                int i0 = i * 2;
+                t.AddRange(new[] { i0, i0 + 2, i0 + 1, i0 + 2, i0 + 3, i0 + 1 });
+            }
+        }
+        else
+        {
+            for (int i = 0; i < segs; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / segs, a1 = (i + 1) * Mathf.PI * 2f / segs;
+                float am = (a0 + a1) * 0.5f;
+                var face = new Vector3(nr * Mathf.Cos(am), nr * Mathf.Sin(am), nz).normalized;
+                int b = v.Count;
+                Ring(v, n, uv, a0, r0, r1, height, face, i / (float)segs);
+                Ring(v, n, uv, a1, r0, r1, height, face, (i + 1) / (float)segs);
+                t.AddRange(new[] { b, b + 2, b + 1, b + 2, b + 3, b + 1 });
+            }
+        }
+        Cap(v, n, uv, t, r0, 0f,      -1f, segs);
+        Cap(v, n, uv, t, r1, height,   1f, segs);
+
+        var m = Build("Cone", v.ToArray(), t.ToArray(), uv.ToArray(), n.ToArray());
+        cones[key] = m;
+        return m;
+    }
+
+    // One column of the side wall: base vertex (v=0) then top vertex (v=1).
+    static void Ring(List<Vector3> v, List<Vector3> n, List<Vector2> uv,
+                     float a, float r0, float r1, float height, Vector3 nrm, float u)
+    {
+        float c = Mathf.Cos(a), s = Mathf.Sin(a);
+        v.Add(new Vector3(c * r0, s * r0, 0f));     n.Add(nrm); uv.Add(new Vector2(u, 0f));
+        v.Add(new Vector3(c * r1, s * r1, height)); n.Add(nrm); uv.Add(new Vector2(u, 1f));
+    }
+
+    // End disc facing dz (-1 = base, +1 = top). Its own verts, so the rim
+    // stays a crisp machined edge, with polar UVs so a texture reads as
+    // concentric turning marks rather than a smear.
+    static void Cap(List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> t,
+                    float r, float z, float dz, int segs)
+    {
+        if (r <= 0.0001f) return; // a pointed tip needs no cap
+        var nrm = new Vector3(0f, 0f, dz);
+        int c = v.Count;
+        v.Add(new Vector3(0f, 0f, z)); n.Add(nrm); uv.Add(new Vector2(0.5f, 0.5f));
         for (int i = 0; i < segs; i++)
         {
             float a = i * Mathf.PI * 2f / segs;
-            float c = Mathf.Cos(a), s = Mathf.Sin(a);
-            v.Add(new Vector3(c * r0, s * r0, 0f));
-            v.Add(new Vector3(c * r1, s * r1, height));
+            float cs = Mathf.Cos(a), sn = Mathf.Sin(a);
+            v.Add(new Vector3(cs * r, sn * r, z)); n.Add(nrm);
+            uv.Add(new Vector2(0.5f + 0.5f * cs, 0.5f + 0.5f * sn * dz)); // dz: never mirrored
         }
-        int baseC = v.Count; v.Add(new Vector3(0f, 0f, 0f));
-        int topC  = v.Count; v.Add(new Vector3(0f, 0f, height));
         for (int i = 0; i < segs; i++)
         {
-            int i0 = i * 2, i1 = i * 2 + 1;
-            int j0 = ((i + 1) % segs) * 2, j1 = j0 + 1;
-            t.AddRange(new[] { i0, j0, i1, j0, j1, i1 }); // side
-            t.AddRange(new[] { baseC, j0, i0 });          // base cap (faces -Z)
-            t.AddRange(new[] { topC, i1, j1 });           // top cap (faces +Z)
+            int i0 = c + 1 + i, j0 = c + 1 + (i + 1) % segs;
+            if (dz < 0f) t.AddRange(new[] { c, j0, i0 });
+            else         t.AddRange(new[] { c, i0, j0 });
         }
-        return Build("Cone", v.ToArray(), t.ToArray());
     }
 
     // One mesh containing a cube per occupied grid cell. Assigned to a convex
@@ -59,15 +211,20 @@ public static class MeshFactory
     public static Mesh BuildHullMesh(IEnumerable<Vector3Int> cells)
     {
         var v = new List<Vector3>();
+        var uv = new List<Vector2>();
         var t = new List<int>();
         var src = CubeMesh();
+        var suv = src.uv;
         foreach (var c in cells)
         {
             int b = v.Count;
             foreach (var p in src.vertices) v.Add(p + (Vector3)c);
+            uv.AddRange(suv);
             foreach (var i in src.triangles) t.Add(b + i);
         }
-        return Build("Hull", v.ToArray(), t.ToArray());
+        // collider = true: this mesh is never rendered and is rebuilt every
+        // time a block dies, so skip the normal/tangent pass mid-firefight.
+        return Build("Hull", v.ToArray(), t.ToArray(), uv.ToArray(), null, true);
     }
 
     // Icosphere with Perlin-noise displacement — looks like a rocky asteroid
@@ -81,7 +238,7 @@ public static class MeshFactory
                 verts[i].z * 1.8f + seed * 0.093f);
             verts[i] = verts[i].normalized * radius * (0.72f + n * 0.56f);
         }
-        return Build("Asteroid", verts, tris);
+        return BuildSphere("Asteroid", verts, tris);
     }
 
     static Mesh unitSphere;
@@ -91,7 +248,7 @@ public static class MeshFactory
     {
         if (unitSphere != null) return unitSphere;
         var (v, t) = Icosphere(3);
-        unitSphere = Build("Sphere", v, t);
+        unitSphere = BuildSphere("Sphere", v, t);
         return unitSphere;
     }
 
@@ -108,7 +265,7 @@ public static class MeshFactory
             h /= 1.5f;
             verts[i] = n * radius * (0.94f + h * 0.12f);
         }
-        return Build("Planet", verts, tris);
+        return BuildSphere("Planet", verts, tris);
     }
 
     // ── Icosphere ────────────────────────────────────────────────────────────
@@ -156,12 +313,86 @@ public static class MeshFactory
         return idx;
     }
 
-    static Mesh Build(string name, Vector3[] verts, int[] tris)
+    // Longitude/latitude UV of a direction: u around +Y, v from south (0) to
+    // north (1). Icospheres have no vertex exactly on a pole, so no pinch.
+    static Vector2 LatLon(Vector3 p)
+    {
+        Vector3 d = p.normalized;
+        return new Vector2(0.5f + Mathf.Atan2(d.x, -d.z) / (Mathf.PI * 2f),
+                           0.5f + Mathf.Asin(Mathf.Clamp(d.y, -1f, 1f)) / Mathf.PI);
+    }
+
+    // Shared tail of every sphere: lat/long UVs with a welded wrap seam.
+    static Mesh BuildSphere(string name, Vector3[] verts, int[] tris)
+    {
+        var v  = new List<Vector3>(verts);
+        var uv = new List<Vector2>(verts.Length);
+        for (int i = 0; i < verts.Length; i++) uv.Add(LatLon(verts[i]));
+
+        // A triangle straddling u=0 would run the texture backwards across one
+        // column of faces, so give its low-u corners a copy at u+1.
+        var dup = new Dictionary<int, int>();
+        for (int i = 0; i < tris.Length; i += 3)
+        {
+            float lo = 2f, hi = -1f;
+            for (int k = 0; k < 3; k++)
+            {
+                float u = uv[tris[i + k]].x;
+                lo = Mathf.Min(lo, u); hi = Mathf.Max(hi, u);
+            }
+            if (hi - lo <= 0.5f) continue;
+            for (int k = 0; k < 3; k++)
+            {
+                int idx = tris[i + k];
+                if (uv[idx].x > 0.5f) continue;
+                int d;
+                if (!dup.TryGetValue(idx, out d))
+                {
+                    d = v.Count;
+                    v.Add(v[idx]);
+                    uv.Add(new Vector2(uv[idx].x + 1f, uv[idx].y));
+                    dup[idx] = d;
+                }
+                tris[i + k] = d;
+            }
+        }
+
+        var m = new Mesh { name = name };
+        m.vertices  = v.ToArray();
+        m.triangles = tris;
+        m.uv        = uv.ToArray();
+        m.RecalculateNormals();
+        if (dup.Count > 0)
+        {
+            // RecalculateNormals averages per vertex INDEX, so the seam copies
+            // end up one-sided and light as a hard crease down the globe.
+            // Weld each pair back to a shared normal.
+            var nrm = m.normals;
+            foreach (var kv in dup)
+            {
+                Vector3 a = (nrm[kv.Key] + nrm[kv.Value]).normalized;
+                nrm[kv.Key] = a; nrm[kv.Value] = a;
+            }
+            m.normals = nrm;
+        }
+        m.RecalculateTangents();
+        m.RecalculateBounds();
+        return m;
+    }
+
+    static Mesh Build(string name, Vector3[] verts, int[] tris, Vector2[] uv,
+                      Vector3[] normals = null, bool collider = false)
     {
         var m = new Mesh { name = name };
         m.vertices  = verts;
         m.triangles = tris;
-        m.RecalculateNormals();
+        if (uv != null) m.uv = uv;
+        if (!collider)
+        {
+            if (normals != null) m.normals = normals;
+            else m.RecalculateNormals();
+            m.RecalculateTangents(); // Standard shader needs these for _BumpMap
+        }
         m.RecalculateBounds();
         return m;
     }

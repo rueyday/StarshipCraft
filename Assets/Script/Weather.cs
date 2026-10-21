@@ -6,12 +6,15 @@ using UnityEngine;
 //   Korrath   : drifting white cloud banks (with lightning down deep)
 //   Vessa     : a blue-white snow storm
 //   Emberfall : ash murk full of rising embers
+//   Lumen Vash: slow aurora curtains rising off a singing floor
+//   Umbra Vash: THE QUIET — no fog, no particles, a black sky at noon. The
+//               absence is the set piece; do not "improve" it with weather.
 // Driven entirely by GravityField sources; one instance lives in the scene.
 public class Weather : MonoBehaviour
 {
     static readonly Color SpaceBg = new Color(0.01f, 0.015f, 0.045f);
 
-    ParticleSystem dust, clouds, snow, embers;
+    ParticleSystem dust, clouds, snow, embers, aurora;
     float lightningT = 6f;
 
     void Update()
@@ -81,6 +84,17 @@ public class Weather : MonoBehaviour
                     RenderSettings.fogDensity = 0.0009f + k * 0.005f;
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.24f, 0.08f, 0.04f), k);
                     break;
+                case WeatherKind.Aurora:
+                    RenderSettings.fogColor = new Color(0.25f, 0.6f, 0.55f);
+                    RenderSettings.fogDensity = 0.0004f + k * 0.0022f; // clear-ish: you can see it sing
+                    skyTarget = Color.Lerp(SpaceBg, new Color(0.08f, 0.3f, 0.3f), k);
+                    break;
+                case WeatherKind.Quiet:
+                    // No fog. Nothing in the air. Just a sky that stays black
+                    // all the way to the ground.
+                    RenderSettings.fog = false;
+                    skyTarget = Color.Lerp(SpaceBg, new Color(0.012f, 0.012f, 0.016f), k);
+                    break;
             }
         }
 
@@ -117,6 +131,14 @@ public class Weather : MonoBehaviour
         {
             snow.transform.rotation = Quaternion.LookRotation(down);
             Drive(snow, kind == WeatherKind.Snow ? k * 320f : 0f, pos - down * 60f);
+        }
+
+        // Aurora: curtains climbing past the ship, away from the ground.
+        if (kind == WeatherKind.Aurora && aurora == null) aurora = FX.AuroraStorm();
+        if (aurora != null)
+        {
+            aurora.transform.rotation = Quaternion.LookRotation(-down);
+            Drive(aurora, kind == WeatherKind.Aurora ? k * 90f : 0f, pos + down * 120f);
         }
 
         // Embers: sparks boiling up from below, ash murk all around.

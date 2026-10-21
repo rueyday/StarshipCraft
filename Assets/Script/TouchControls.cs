@@ -16,8 +16,11 @@ public static class TouchControls
     public static bool FireHeld, TurboHeld;
     public static bool RemoveMode;    // shipyard: taps remove instead of place
 
+    public static bool ChargeHeld;    // Gun Mk III alt-fire
+
     // One-frame taps; the consumer resets them.
     public static bool AnchorTap, ArmorTap, MapTap;
+    public static bool BlinkTap, FlipTap; // Mk III manoeuvres
 
     static int steerId = -1;
     static Vector2 steerOrigin;
@@ -35,13 +38,20 @@ public static class TouchControls
     static Rect MapBtn    => Btn(3);
     static Rect Btn(int i) => new Rect(Screen.width - S * (0.42f - 0.115f * i),
                                        S * 0.32f, S * 0.1f, S * 0.1f);
+    // Second row: the Mk III abilities. Only four buttons fit across the
+    // first row, so the new hardware gets its own shelf above it.
+    static Rect BlinkBtn  => Btn2(0);
+    static Rect FlipBtn   => Btn2(1);
+    static Rect ChargeBtn => Btn2(2);
+    static Rect Btn2(int i) => new Rect(Screen.width - S * (0.42f - 0.115f * i),
+                                        S * 0.45f, S * 0.1f, S * 0.1f);
 
     // Called once per frame (GameManager.Update) before controllers read input.
     public static void Poll()
     {
         if (!Enabled) return;
 
-        bool fire = false, turbo = false, rail = false;
+        bool fire = false, turbo = false, rail = false, charge = false;
         for (int i = 0; i < Input.touchCount; i++)
         {
             Touch t = Input.GetTouch(i);
@@ -53,6 +63,8 @@ public static class TouchControls
                 else if (AnchorBtn.Contains(p)) AnchorTap = true;
                 else if (ArmorBtn.Contains(p))  ArmorTap = true;
                 else if (MapBtn.Contains(p))    MapTap = true;
+                else if (BlinkBtn.Contains(p))  BlinkTap = true;
+                else if (FlipBtn.Contains(p))   FlipTap = true;
                 else if (RemoveBtn.Contains(p)) RemoveMode = !RemoveMode;
             }
 
@@ -66,6 +78,7 @@ public static class TouchControls
 
             if (FireBtn.Contains(p)) fire = true;
             if (TurboBtn.Contains(p)) turbo = true;
+            if (ChargeBtn.Contains(p)) charge = true;
             if (ThrottleRail.Contains(p))
             {
                 rail = true;
@@ -74,8 +87,14 @@ public static class TouchControls
         }
         FireHeld = fire;
         TurboHeld = turbo;
+        ChargeHeld = charge;
         if (!rail) Throttle = 0f;
-        if (Input.touchCount == 0) { steerId = -1; Steer = Vector2.zero; }
+        if (Input.touchCount == 0)
+        {
+            steerId = -1;
+            Steer = Vector2.zero;
+            ChargeHeld = false;
+        }
     }
 
     // Shipyard-only button (drawn/polled only in Build state via flags below).
@@ -110,6 +129,9 @@ public static class TouchControls
             DrawZone(AnchorBtn, uiScale, faint, "ANC");
             DrawZone(ArmorBtn, uiScale, faint, "ARM");
             DrawZone(MapBtn, uiScale, faint, "MAP");
+            DrawZone(BlinkBtn, uiScale, faint, "BLNK");
+            DrawZone(FlipBtn, uiScale, faint, "FLIP");
+            DrawZone(ChargeBtn, uiScale, ChargeHeld ? line : faint, "CHG");
 
             // Throttle position marker.
             Vector2 railC = ToGui(ThrottleRail.center, uiScale);

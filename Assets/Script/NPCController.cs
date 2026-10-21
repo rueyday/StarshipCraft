@@ -11,6 +11,12 @@ public class NPCController : MonoBehaviour
     float retarget;
     float wanderSeed;
 
+    // Wingman orders (hail an ally and answer Y/N): "form on me" keeps the
+    // ship in its formation slot and only fires at hostiles that come close.
+    [HideInInspector] public bool HoldFormation;
+    [HideInInspector] public string Callsign = "";
+    const float HoldEngageRange = 70f;
+
     const float PreferredRange = 28f;
     const float FireRange      = 75f;
     const float FireCone       = 10f; // degrees
@@ -64,8 +70,9 @@ public class NPCController : MonoBehaviour
             bool isHostile = ship.faction == Faction.Enemy
                 ? s.faction != Faction.Enemy
                 : s.faction == Faction.Enemy;
-            if (!isHostile) continue;
+            if (!isHostile || s.Invulnerable) continue; // the story cast is not a fire magnet
             float d = (s.transform.position - transform.position).sqrMagnitude;
+            if (HoldFormation && d > HoldEngageRange * HoldEngageRange) continue;
             if (d < best) { best = d; target = s; }
         }
     }

@@ -42,12 +42,41 @@ public static class BuildAll
     public static void WebGL() =>
         Build(BuildTarget.WebGL, "builds/webgl");
 
+    // Steam: every desktop depot in one go, into the folders steam/app_build.vdf
+    // maps to its depots. Needs the Windows, Mac and Linux support modules.
+    [MenuItem("Build/Steam — all desktop depots")]
+    public static void Steam()
+    {
+        Windows();
+        Mac();
+        Linux();
+        Debug.Log("Steam depots built: builds/windows, builds/macos, builds/linux — " +
+                  "now run steamcmd with steam/app_build.vdf (see README).");
+    }
+
     static void Build(BuildTarget target, string path)
     {
         var report = BuildPipeline.BuildPlayer(Scenes, path, target, BuildOptions.None);
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             throw new System.Exception("Build failed for " + target + ": " + report.summary.result);
         Debug.Log("Built " + target + " -> " + path);
+        ScrubSteamAppId(path);
+    }
+
+    // steam_appid.txt lets a build find Steam when launched outside it (dev
+    // only). Valve says never ship it, and Steamworks.NET's own post-build
+    // step doesn't copy it — this is belt and braces for anyone who dragged
+    // one in by hand.
+    static void ScrubSteamAppId(string path)
+    {
+        string dir = System.IO.Directory.Exists(path) ? path : System.IO.Path.GetDirectoryName(path);
+        if (string.IsNullOrEmpty(dir)) return;
+        string f = System.IO.Path.Combine(dir, "steam_appid.txt");
+        if (System.IO.File.Exists(f))
+        {
+            System.IO.File.Delete(f);
+            Debug.Log("Removed steam_appid.txt from " + dir + " (must not ship)");
+        }
     }
 
 #if UNITY_IOS

@@ -37,7 +37,8 @@ public static class NetCodec
             if (!int.TryParse(f[0], out x) || !int.TryParse(f[1], out y) ||
                 !int.TryParse(f[2], out z) || !int.TryParse(f[3], out t) ||
                 !int.TryParse(f[4], out m)) return null;
-            if (t <= (int)BlockType.Core || t > (int)BlockType.Gun || m < 1 || m > 2) return null;
+            if (t <= (int)BlockType.Core || t > BlockDef.MaxType ||
+                m < 1 || m > BlockDef.MaxMk) return null;
             bp.AddRaw(new Vector3Int(x, y, z), new BlockDef((BlockType)t, m));
         }
         bp.PruneDisconnected();

@@ -97,12 +97,37 @@ public class ShipBuilder : MonoBehaviour
         SelectFromUi(type);
     }
 
-    // Shared by keys and the tappable palette rows in the HUD.
+    // Shared by keys and the tappable palette rows in the HUD. Picking the
+    // same type again steps the tier through whatever the profile has
+    // unlocked (level) AND the campaign allows (Mk III is a plot reward).
     public void SelectFromUi(BlockType type)
     {
+        int best = Progression.BestMk(type);
+        if (best == 0)
+        {
+            SFX.Ui(SFX.Id.Click, 0.6f, 0.6f);
+            Toast(ShipBlueprint.TypeName(type) + " unlocks at level " + Progression.LevelOf(type, 1));
+            return;
+        }
         Selected = Selected.type == type
-            ? new BlockDef(type, Selected.mk == 1 ? 2 : 1) // same choice again: toggle tier
-            : new BlockDef(type);
+            ? new BlockDef(type, NextTier(type, Selected.mk))
+            : new BlockDef(type, Progression.Unlocked(type, 1) ? 1 : best);
+    }
+
+    // Next unlocked mark after mk, wrapping; stays put if it's the only one.
+    static int NextTier(BlockType type, int mk)
+    {
+        for (int step = 1; step <= BlockDef.MaxMk; step++)
+        {
+            int m = (mk - 1 + step) % BlockDef.MaxMk + 1;
+            if (Progression.Unlocked(type, m)) return m;
+        }
+        return mk;
+    }
+
+    static void Toast(string msg)
+    {
+        if (GameManager.Instance != null) GameManager.Instance.BuilderToast(msg);
     }
 
     // Placement animation: block scales up with a springy overshoot.
@@ -127,8 +152,11 @@ public class ShipBuilder : MonoBehaviour
         PaletteKey(KeyCode.Alpha3, BlockType.Steering);
         PaletteKey(KeyCode.Alpha4, BlockType.Gun);
         PaletteKey(KeyCode.Alpha5, BlockType.Armor);
+        PaletteKey(KeyCode.Alpha6, BlockType.Cannon);
+        PaletteKey(KeyCode.Alpha7, BlockType.Shield);
+        PaletteKey(KeyCode.Alpha8, BlockType.Reactor);
         if (Input.GetKeyDown(KeyCode.Tab))
-            Selected = new BlockDef(Selected.type, Selected.mk == 1 ? 2 : 1);
+            Selected = new BlockDef(Selected.type, NextTier(Selected.type, Selected.mk));
 
         // Ship codes: C copies the design to the clipboard, V loads one from it.
         if (Input.GetKeyDown(KeyCode.C))
@@ -143,11 +171,26 @@ public class ShipBuilder : MonoBehaviour
             var pasted = NetCodec.Decode(GUIUtility.systemCopyBuffer);
             if (pasted != null)
             {
-                Blueprint.CopyFrom(pasted);
-                ReloadVisuals();
-                SFX.Ui(SFX.Id.Warp, 0.5f, 1.3f);
-                if (GameManager.Instance != null)
-                    GameManager.Instance.BuilderToast("Ship code loaded");
+                // Clamp to what you've unlocked, then it has to fit the wallet
+                // once the current design is traded back in.
+                int clamped = Progression.Sanitize(pasted);
+                int cost = Progression.CostOf(pasted);
+                int available = Progression.Credits + Progression.CostOf(Blueprint);
+                if (cost > available)
+                {
+                    SFX.Ui(SFX.Id.Click, 0.6f, 0.6f);
+                    Toast("Can't afford that design: " + cost + " cr, you'd have " + available);
+                }
+                else
+                {
+                    Progression.Refund(Progression.CostOf(Blueprint));
+                    Progression.TrySpend(cost);
+                    Blueprint.CopyFrom(pasted);
+                    ReloadVisuals();
+                    SFX.Ui(SFX.Id.Warp, 0.5f, 1.3f);
+                    Toast(clamped > 0 ? "Ship code loaded — " + clamped + " part(s) clamped to your unlocks"
+                                      : "Ship code loaded");
+                }
             }
             else if (GameManager.Instance != null)
             {
@@ -206,19 +249,40 @@ public class ShipBuilder : MonoBehaviour
                 c.a = 0.22f + 0.16f * Mathf.Sin(pulseT * 6f);
                 ghostMat.color = c;
 
-                if (wantPlace && Blueprint.TryAdd(target, Selected))
+                if (wantPlace)
                 {
-                    CreateObj(target, Selected, true);
-                    FX.Impact(transform.TransformPoint((Vector3)target), new Color(0.4f, 0.9f, 1f));
-                    SFX.Ui(SFX.Id.Place, 0.7f);
+                    int cost = Progression.CostOf(Selected);
+                    if (!Progression.Unlocked(Selected.type, Selected.mk))
+                    {
+                        SFX.Ui(SFX.Id.Click, 0.6f, 0.6f);
+                        Toast("Not unlocked yet");
+                    }
+                    else if (Progression.Credits < cost)
+                    {
+                        SFX.Ui(SFX.Id.Click, 0.6f, 0.6f);
+                        Toast("Need " + cost + " cr for that part — you have " + Progression.Credits);
+                    }
+                    else if (Blueprint.TryAdd(target, Selected))
+                    {
+                        Progression.TrySpend(cost);
+                        CreateObj(target, Selected, true);
+                        FX.Impact(transform.TransformPoint((Vector3)target), new Color(0.4f, 0.9f, 1f));
+                        SFX.Ui(SFX.Id.Place, 0.7f);
+                    }
                 }
             }
 
             if (wantRemove)
             {
+                // Refund every part that comes off, orphans included — so
+                // snapshot the defs before the prune takes them.
+                var before = new Dictionary<Vector3Int, BlockDef>(Blueprint.Blocks);
                 bool removedAny = false;
+                int refund = 0;
                 foreach (var cell in Blueprint.Remove(aimed))
                 {
+                    BlockDef was;
+                    if (before.TryGetValue(cell, out was)) refund += Progression.CostOf(was);
                     if (objs.TryGetValue(cell, out var go))
                     {
                         FX.Impact(go.transform.position, new Color(1f, 0.6f, 0.3f));
@@ -227,6 +291,7 @@ public class ShipBuilder : MonoBehaviour
                         removedAny = true;
                     }
                 }
+                if (refund > 0) Progression.Refund(refund);
                 if (removedAny) SFX.Ui(SFX.Id.Clank, 0.5f, 1.4f);
             }
         }

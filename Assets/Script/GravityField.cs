@@ -7,7 +7,9 @@ using UnityEngine;
 //   inside the band   : g fades linearly to zero as you climb
 //   above cloudTop    : hard zero — space stays clean, no long-range wells
 // What it feels like inside a world's atmosphere (below its cloud top).
-public enum WeatherKind { None, Dust, Cloud, Snow, Ember }
+// Aurora is Lumen Vash's singing sky; Quiet is Umbra Vash, where there is no
+// weather at all — a world that has stopped doing anything.
+public enum WeatherKind { None, Dust, Cloud, Snow, Ember, Aurora, Quiet }
 
 public static class GravityField
 {
@@ -22,6 +24,9 @@ public static class GravityField
         public float   regionRadius;  // flat regions: horizontal reach
         public float   g = 9f;        // m/s² below the clouds
         public float   cloudBottom, cloudTop; // altitudes above surface/ground
+        // Lumen Vash: instead of fading to zero, the band's pull reverses —
+        // the upper half of the cloud deck throws you upward.
+        public bool    bandInverts;
         public Color   radarColor = new Color(0.45f, 0.65f, 1f);
     }
 
@@ -51,9 +56,10 @@ public static class GravityField
             }
 
             if (alt > s.cloudTop) continue;
-            float k = alt <= s.cloudBottom
-                ? 1f
-                : 1f - (alt - s.cloudBottom) / Mathf.Max(s.cloudTop - s.cloudBottom, 1f);
+            float band = Mathf.InverseLerp(s.cloudBottom, s.cloudTop, alt);
+            float k = alt <= s.cloudBottom ? 1f
+                    : s.bandInverts ? 1f - 2f * band   // +1 down → -1 up
+                                    : 1f - band;       // +1 down → 0
             return down * s.g * k;
         }
         return Vector3.zero;

@@ -2,6 +2,9 @@ using UnityEngine;
 
 // Reads input and feeds it to the Ship. W/S throttle, mouse pitch/yaw,
 // Q/E roll, Shift boost, X brake, Space/LMB fire.
+// Mk III hardware adds three: C blinks, Z flips, and RMB (or V) holds the
+// gun capacitors for a charged shot. Each is inert without the block that
+// grants it, so the keys are always safe to press.
 public class PlayerController : MonoBehaviour
 {
     Ship ship;
@@ -16,6 +19,7 @@ public class PlayerController : MonoBehaviour
             ship.ThrustInput = 0f;
             ship.TorqueInput = Vector3.zero;
             ship.Boost = ship.Brake = ship.Turbo = false;
+            ship.SetChargeHeld(false);
             return;
         }
 
@@ -29,7 +33,10 @@ public class PlayerController : MonoBehaviour
             ship.TorqueInput = new Vector3(-TouchControls.Steer.y, TouchControls.Steer.x, 0f);
             if (TouchControls.AnchorTap) { TouchControls.AnchorTap = false; ship.SetAnchored(!ship.Anchored); }
             if (TouchControls.ArmorTap) { TouchControls.ArmorTap = false; ship.SetArmorMode(!ship.ArmorMode); }
-            if (TouchControls.FireHeld) ship.TryFire();
+            if (TouchControls.BlinkTap) { TouchControls.BlinkTap = false; ship.TryBlink(); }
+            if (TouchControls.FlipTap) { TouchControls.FlipTap = false; ship.TryFlip(); }
+            ship.SetChargeHeld(TouchControls.ChargeHeld);
+            if (TouchControls.FireHeld && !TouchControls.ChargeHeld) ship.TryFire();
             return;
         }
 
@@ -49,7 +56,16 @@ public class PlayerController : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.G)) ship.SetAnchored(!ship.Anchored);
         if (Input.GetKeyDown(KeyCode.F)) ship.SetArmorMode(!ship.ArmorMode);
 
-        if (Input.GetKey(KeyCode.Space) || Input.GetMouseButton(0))
+        // Mk III manoeuvres.
+        if (Input.GetKeyDown(KeyCode.C)) ship.TryBlink();
+        if (Input.GetKeyDown(KeyCode.Z)) ship.TryFlip();
+
+        // Alt-fire winds the capacitors; normal fire stays suppressed until
+        // the charged bolt goes (Ship.SetChargeHeld owns that rule).
+        bool charging = Input.GetMouseButton(1) || Input.GetKey(KeyCode.V);
+        ship.SetChargeHeld(charging);
+
+        if (!charging && (Input.GetKey(KeyCode.Space) || Input.GetMouseButton(0)))
             ship.TryFire();
     }
 }
