@@ -156,8 +156,7 @@ public static class BlockVisuals
                 // the corners. The bubble itself is Ship's (one per hull).
                 var body = Chamfer(parent, Vector3.zero, new Vector3(0.9f, 0.7f, 0.9f), block);
                 Material glow = FX.Standard(Color.black, (mk3 ? exotic : accent) * 2.8f, 0f, 0.5f);
-                Material orb  = FX.Standard(Color.Lerp(accent, Color.white, 0.5f),
-                                            (mk3 ? exotic : accent) * 2.2f, 0.2f, 0.9f);
+                Material orb  = FX.Standard(accent * 0.3f, (mk3 ? exotic : accent) * 0.75f, 0.2f, 0.9f);
                 Cone(parent, new Vector3(0f, 0.35f, 0f), Vector3.up, 0.14f, 0.1f, 0.12f, panel);
                 Part(parent, MeshFactory.CreateSphereMesh(), new Vector3(0f, 0.5f, 0f),
                      Vector3.one * (mk2 ? 0.4f : 0.32f), orb);

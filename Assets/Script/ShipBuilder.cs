@@ -161,14 +161,14 @@ public class ShipBuilder : MonoBehaviour
         // Ship codes: C copies the design to the clipboard, V loads one from it.
         if (Input.GetKeyDown(KeyCode.C))
         {
-            GUIUtility.systemCopyBuffer = NetCodec.Encode(Blueprint);
+            Web.Copy(NetCodec.Encode(Blueprint));
             SFX.Ui(SFX.Id.Confirm, 0.7f);
             if (GameManager.Instance != null)
                 GameManager.Instance.BuilderToast("Ship code copied to clipboard");
         }
         if (Input.GetKeyDown(KeyCode.V))
         {
-            var pasted = NetCodec.Decode(GUIUtility.systemCopyBuffer);
+            var pasted = NetCodec.Decode(Web.Paste());
             if (pasted != null)
             {
                 // Clamp to what you've unlocked, then it has to fit the wallet
@@ -195,7 +195,7 @@ public class ShipBuilder : MonoBehaviour
             else if (GameManager.Instance != null)
             {
                 SFX.Ui(SFX.Id.Click, 0.6f, 0.6f);
-                GameManager.Instance.BuilderToast("Clipboard has no valid ship code");
+                GameManager.Instance.BuilderToast("That isn't a valid ship code");
             }
         }
 

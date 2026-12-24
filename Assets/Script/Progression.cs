@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // The pilot's profile: XP, level, credits, and what the shipyard will sell.
-// One profile across Free Flight, co-op and the story — XP comes from battle
+// One profile across Free Flight and the story — XP comes from battle
 // (kills, mining) and from missions, and the gates apply everywhere.
 //
 // Cost model is a BUILD BUDGET, not a bill: placing a block spends credits,

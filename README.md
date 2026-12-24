@@ -6,17 +6,24 @@ engines and turning jets all decide how the ship handles. Outside the shipyard
 is a six-world star system you can dive into (or crash into), asteroid fields,
 a carrier to launch from, and NPC ships on both sides.
 
-Three ways to play:
+Two ways to play, both single player:
 
 - **Free Flight** — an endless scored sandbox.
 - **Story Mode — The Resonant War** — a 42-mission single-player campaign in
   six acts (about 22 hours), with a cast you can talk to and choices that
   change how later missions play. Full script: [`docs/STORY.md`](docs/STORY.md).
-- **Co-op** — up to four players in one sky, over **Steam** (internet, friend
-  invites, public lobbies) or **LAN**. Player-hosted; there are no servers to run.
 
 Everything is generated at runtime from code: no prefabs, models, textures or
-audio files. Unity **2020.3.16f1**, built-in render pipeline.
+audio files (the only assets are three small shaders and the
+template materials that keep them in builds). Unity **2020.3.16f1**,
+built-in render pipeline.
+
+![Titanhold and its ring](docs/media/titanhold-rings.jpg)
+
+| | |
+|---|---|
+| ![Dogfight over Korrath](docs/media/dogfight.jpg) | ![Ninth Foundry, Titanhold](docs/media/titanhold-city.jpg) |
+| ![Vessa](docs/media/vessa-city.jpg) | ![Lumen Vash](docs/media/lumen-vash.jpg) |
 
 ---
 
@@ -41,17 +48,15 @@ audio files. Unity **2020.3.16f1**, built-in render pipeline.
    with the `GameManager` script on it; any empty scene with that object works).
 3. Press **Play**.
 
-The first time you open the project, Unity resolves the
-[Steamworks.NET](https://github.com/rlabrecque/Steamworks.NET) package from its
-git URL (listed in `Packages/manifest.json`), which needs **git on your PATH**.
-If that fails, everything still works except the Steam section of the co-op
-menu, which says so. See [Steam setup](#steam-setup).
-
 ---
 
 ## 2. How to play
 
-**Menu → Free Flight / Story / Co-op → Shipyard → Fly → Stranded → Rebuild → Fly …**
+**Menu → Free Flight / Story → Shipyard → Fly → Stranded → Rebuild → Fly …**
+
+**Esc** (or the MENU button) opens the pause menu in the shipyard and in
+flight, and from there you can reach every other screen: shipyard, story
+mission select, Free Flight, settings, main menu. In menus Esc goes back.
 
 The hard rule: **you never die.** Your Core is indestructible. When the last
 engine is shot off you're *stranded*: guns and jets still answer, so you can
@@ -137,9 +142,20 @@ with **V** once the parts are yours.
 | **Tab** | **Hail** the nearest story character, post or wingman: they talk, you listen |
 | **Y / N** | Answer when the channel asks you something. Silence counts as N |
 | 1 / 2 / 3 | Chase / rear / free spectator camera |
+| **Esc** | Pause menu: resume, shipyard, story, settings, main menu |
 | M (or click the radar) | 3D system map: drag to orbit, scroll to zoom |
 | H | Controls overlay |
 | R | Respawn via the shipyard (only while stranded) |
+
+**Salvage.** Destroyed hostiles leave amber pods behind. Fly through one and
+it bolts a lost block of your design back on, an engine first if you have
+none, so a stranded hulk can be rescued by a kill (yours or a wingman's)
+without going back to the yard. With the hull whole, a pod pays a few credits
+instead. Pods drift toward you when you're close and show amber on the radar.
+
+**Streaks.** Kills you had a hand in, chained within ten seconds, multiply
+your score (x2 up to x5) and tip a few credits; the bar under the contacts
+panel shows how long you have to extend the chain. Being stranded ends it.
 
 The **radar** (bottom right) points your nose up: enemies red, allies green,
 rocks grey, a rim blip means out of range in that direction. The nav readout
@@ -161,16 +177,22 @@ Endless sandbox. Asteroids split when shot (Large 100 → 2 Medium 50 → 2 Smal
 gunship worth 900). Kills and mining pay XP and credits toward your profile,
 and the hostiles' hardware tier rises with your level.
 
+**The other pilots.** Hostile fighters fly attack runs rather than parking in
+front of you: they lead their shots, slash past and come back around when
+they get too close, jink when you hit them, and Mk III hulls flip and blink.
+Capital hulls hold range and keep their battery on you. Allies hunt hostiles
+and fly formation when it's quiet; hail one with **Tab** to order it to
+*engage at will* or *form on me*. Every NPC ship is built from the same
+blocks and obeys the same physics: shoot their engines off. The skill slider
+in Settings controls how sharply they turn and how well they aim, and past
+1.3 they fly Mk II hardware.
+
 **Guild contracts.** The shipyard carries a board of three generated jobs:
 bounties, salvage runs, courier drops to a ground station on a named world,
 patrols, hauler escorts, and from level 6 **hunts** for a Foundry capital
 hull. Take one, launch, and it runs like a story mission (objective card,
 waypoint, comms) and pays XP, credits and a bonus on completion; finishing or
-abandoning rolls a new job into the slot. In co-op the contract is the
-taker's: its objectives and markers show only on their machine. Allies hunt hostiles and fly formation when it's quiet;
-hail one with **Tab** to order it to *engage at will* or *form on me*. NPC
-ships are built from the same blocks and obey the same physics: shoot their
-engines off. Past skill 1.3 on the settings slider they fly Mk II hardware.
+abandoning rolls a new job into the slot.
 
 ### Story Mode — The Resonant War
 
@@ -202,38 +224,6 @@ kills a world's voice for good.
   each carry a bounty on top of the mission pay; a boss bar tracks their hull.
   From Act II the Foundry's raiders fly identical Legion batch hulls.
 
-### Co-op (Steam or LAN)
-
-**CO-OP** on the menu. One player hosts; their machine is the server. Up to
-four players share one sky. Choose how to connect:
-
-| | Steam | LAN |
-|---|---|---|
-| Who | Anyone on the internet, via a lobby | Same network |
-| How to join | Friends click **Join Game** on your Steam profile, accept an invite from the overlay, or pick your lobby from **Find Public Games** | Type the host's IP (port 7777/TCP) |
-| Routing | Valve's relay network: works through home routers, no port forwarding | Direct TCP |
-| Needs | The Steam client running, and Steamworks.NET in the project (see [Steam setup](#steam-setup)) | Nothing |
-
-What is shared:
-
-- **Presence and designs.** Everyone sees everyone's actual ship, including
-  the blocks they've lost.
-- **The host's sky.** The host owns the hostiles and allies. Crewmates in the
-  host's zone see the same NPCs, shoot them, and get the points for their
-  kills. The host's NPCs shoot back at everyone.
-- **Shots and damage.** Every shot is mirrored. Damage is applied by whoever
-  owns the target, in that ship's own frame, so hits land on the right block
-  regardless of lag. "Never die, only stranded" holds per pilot.
-
-What stays local: asteroids (belt dressing and mining), story mode (single
-player only), and hostiles in any zone the host is **not** in — fly off alone
-through a cloud shell and your machine spawns its own sky again until you
-rejoin the host. If the host leaves, the session ends and everyone's local
-sky comes back.
-
-Steam Deck works as a Linux build. Phones can play LAN co-op with desktops
-(iOS asks for local-network permission once).
-
 ---
 
 ## 4. The world
@@ -256,14 +246,23 @@ The ship is one Rigidbody assembled from your blocks:
 
 ### The star system
 
-No maps, no loading screens; everywhere is just coordinates. Space, some
-35 km across, is pure zero-g. Gravity uses the **cloud-layer model**:
+No map select, no loading screens; everywhere is just coordinates. Space is
+pure zero-g. Gravity uses the **cloud-layer model**:
 constant below each world's cloud deck, fading to zero inside it, nothing
-above. Planets are globes you fly **into**: punch through the translucent
-cloud shell and the game swaps you into that world's own flat surface scene
-under its weather; surfaces **loop** (fly straight and you arrive back where
-you started, 4–9 km per lap); climb back above ~650 m and you pop out beside
-the globe. Hold **T** for the long hauls.
+above. Planets are globes you fly **into**: touch the clouds and the descent
+is flown for you, nose down through re-entry glow and whiteout, until you break
+out under the deck diving at that world's largest city. Climb back above
+~650 m to leave.
+
+Each surface is rolling terrain that **loops**: fly straight and you arrive
+back where you started, 4–9 km per lap, with no edge or seam to find, and the
+ground curves away at the horizon. Four worlds are lived in, with a walled or
+domed capital, outlying towns, dirt roads, landing pads and traffic; Emberfall
+and Umbra Vash, silenced in the story, have the ruins. Towns show on the radar
+and the map (**M**). Buildings are solid.
+
+Distances between worlds read in **AU**; ranges under a sky, in metres. Hold
+**T** for the long hauls.
 
 | Place | Lap | Inside |
 |---|---|---|
@@ -289,7 +288,7 @@ bounce harmlessly; a real ram smashes a block off.
 |---|---|---|
 | Asteroids | 0–30 | Rocks kept alive around you |
 | Asteroid speed | 1–20 | Drift speed |
-| Enemy ships / Allied ships | 0–8 / 0–4 | NPCs kept alive (the host's settings rule in co-op) |
+| Enemy ships / Allied ships | 0–8 / 0–4 | NPCs kept alive |
 | NPC speed / skill | 0.5–2 | Turn rate, throttle, aggression; forces Mk II hardware past 1.3 and Mk III past 1.8 |
 | Mouse sensitivity | 0.2–1.5 | Plus an Invert Y toggle |
 | Sound volume | 0–1 | Master volume |
@@ -305,7 +304,7 @@ block silhouettes identical in the shipyard and in flight; greebles that line
 up across stacked blocks; faction-tinted emissive materials (player cyan,
 ally green, enemy red); engine plumes and RCS puffs that track input; muzzle
 flashes, bolt trails, impact sparks, explosions with debris; a 1,200-star
-field, a blazing sun, rotating globes with drifting cloud shells and night-
+field, a blazing sun, rotating globes with drifting cloud decks and night-
 side city lights (Umbra Vash alone stays black); a carrier that reads as a
 capital ship; per-world weather and ground dressing; damage scorch, sparks
 and smoke; title cards, camera shake, FOV kick; hit confirmation, damage
@@ -328,17 +327,22 @@ All gameplay lives in `Assets/Script/`.
 
 | File | Role |
 |---|---|
-| `GameManager.cs` | State machine (Menu / Settings / Co-op / Story / Build / Playing), spawning and population control, scene swaps, follow camera, all HUD via `OnGUI` |
+| `GameManager.cs` | State machine (Menu / Settings / Story / Build / Playing), pause menu, planet entry, spawning and population control, scene swaps, follow camera, all HUD via `OnGUI` |
 | `GameSettings.cs` | Static difficulty settings and presets |
 | `ShipBlueprint.cs` | Block grid, adjacency rules, flood-fill pruning, per-tier stats, power rating |
 | `Progression.cs` | The pilot profile: XP, level, credits, unlock levels and prices, design sanitising |
 | `ShipBuilder.cs` | The shipyard: face raycasting, ghost preview, orbit camera |
 | `Ship.cs` | Runtime ship: visuals from a blueprint, mass/CoM/convex hull, thrust at mount points, torque, per-block damage, turbo heat, Mk III abilities |
 | `PlayerController.cs` / `NPCController.cs` | Input → Ship / dogfight AI with wingman orders |
-| `Bullet.cs` | Pooled faction-aware bolts; mirrored "cosmetic" bolts in co-op |
+| `Bullet.cs` | Pooled faction-aware bolts |
+| `Salvage.cs` | Pooled salvage pods dropped by destroyed hostiles: field repair or credits |
 | `Targeting.cs` | Intercept math for the lead reticle |
 | `GravityField.cs` | Cloud-layer gravity |
-| `Planet.cs` / `SurfaceWorld.cs` / `Weather.cs` | Globes in space; flat looping surface scenes; per-world weather |
+| `Planet.cs` / `Weather.cs` | Globes in space; per-world weather, fog and sky dome |
+| `SurfaceWorld.cs` | Planet surfaces: periodic terrain, streamed chunks, the seamless wrap |
+| `Settlement.cs` / `KitMesh.cs` | Cities, towns, ruins and their traffic; the mesh kit they are built from |
+| `Assets/Resources/*.shader` | `World` (curved horizon, glow mask), `Clouds` (planet cloud decks), `Glow` (rings, limb glow) |
+| `Assets/Resources/Variants/` | One material per built-in shader variant the code uses, so builds keep them |
 | `Carrier.cs` / `Asteroid.cs` | The carrier; rocks that split and ram |
 | `MeshFactory.cs` / `BlockVisuals.cs` / `FX.cs` / `SFX.cs` | Every mesh, block shape, material, texture, particle, light and sound |
 | `HudSkin.cs` | The one IMGUI skin: procedural panels, buttons, sliders, crosshair, vignette |
@@ -346,11 +350,9 @@ All gameplay lives in `Assets/Script/`.
 | `StoryNpc.cs` | The cast as presences: posts, hail topics, reactive barks; Legion batch hulls and the capital-ship blueprints |
 | `Contracts.cs` | Generated Guild contracts for Free Flight (seeded, Unity-free, validated like the story) |
 | `Campaign.cs` | Story runtime: objective state machine, comms, hailing and choices, escorts, progress |
-| `NetCodec.cs` | Ship codes: blueprint ↔ string (clipboard, save, network) |
-| `NetSession.cs` | The co-op protocol (Unity-free, loopback-testable) and the LAN TCP transport |
-| `SteamNet.cs` | Steam: lobbies, invites, relayed P2P transport (compiles to a stub without Steamworks.NET) |
-| `NetLink.cs` | Scene bridge: avatars, host NPC streaming, damage routing, session control |
+| `NetCodec.cs` | Ship codes: blueprint ↔ string (clipboard, save) |
 | `Assets/Editor/BuildAll.cs` | Build menu and headless `-executeMethod` entry points |
+| `Tools/headless/` | Checks that run without opening the editor (see [Project notes](#9-project-notes)) |
 
 ---
 
@@ -376,55 +378,27 @@ Nothing in the repo is tied to an account. To ship, you supply:
 
 | For | You need | Where it goes |
 |---|---|---|
-| **Steam** | A [Steamworks partner](https://partner.steamgames.com) account and an **App ID** | `SteamNet.AppId` in `Assets/Script/SteamNet.cs`, and `steam_appid.txt` in the project root (dev only) |
+| **Steam** | A [Steamworks partner](https://partner.steamgames.com) account and an **App ID** | `steam/app_build.vdf` |
 | | One **depot** per OS you ship (Windows / macOS / Linux) | `steam/app_build.vdf` |
 | | A Steamworks login that can upload, with Steam Guard handy | the `steamcmd +login` step |
 | | Launch options per OS set in Steamworks (App Admin → Installation) | `StarshipCraft.exe` · `StarshipCraft.app` · `StarshipCraft.x86_64` |
-| | The **Steam client running** on every machine that tests or plays co-op | — |
 | **Android** | A signing keystore | Project Settings → Player → Publishing Settings |
 | | A Google Play Console account for the Play Store | upload the `.aab` |
 | **iOS** | A Mac with Xcode and an Apple Developer team | Xcode → Signing & Capabilities |
 | **macOS outside Steam** | An Apple Developer ID for notarization (Steam builds don't need it) | `codesign` / `notarytool` |
 
-Until you have an App ID, **App ID 480** (Valve's public test app) is already
-set, so Steam lobbies, invites and relayed co-op can be tested today by anyone
-with the Steam client running. Replace it before you upload anything.
+### Steam upload
 
-### Steam setup
-
-1. **Steamworks.NET** is a dependency in `Packages/manifest.json` (git URL,
-   pinned to `2025.164.1`). Unity installs it when the project opens; it needs
-   git on your PATH. If you'd rather not use git, clone
-   [Steamworks.NET](https://github.com/rlabrecque/Steamworks.NET), remove the
-   manifest line, and add `com.rlabrecque.steamworks.net` with *Add package
-   from disk*.
-2. The package adds the `STEAMWORKS_NET` scripting define **for the
-   Standalone build target only**. With the editor set to Android or iOS the
-   Steam code compiles to a stub and the co-op menu says Steam is unavailable;
-   switch to Windows/Mac/Linux (File → Build Settings → Switch Platform).
-3. The package writes `steam_appid.txt` (containing `480`) to the project
-   root. Put your App ID in it, and in `SteamNet.AppId`. The file lets Play
-   mode and loose builds find Steam; **never ship it**. The build script
-   deletes it from build output.
-4. Run the **Steam client** and sign in. Press Play → **CO-OP** → the Steam
-   section shows your persona name. **Host — Friends** creates a friends-only
-   lobby (then **Invite Friends** opens the overlay); **Host — Public** lists
-   it under **Find Public Games**. Friends can also right-click you → **Join
-   Game**. A friend accepting an invite while the game is closed launches it
-   with `+connect_lobby`, which the game handles.
-5. In Steamworks, no special networking configuration is required: the game
-   uses Steam Networking Messages over Valve's relay. Set the launch options
-   per OS and publish the Steamworks settings.
-6. **Build**: Build → **Steam — all desktop depots** (or `BuildAll.Steam`).
+1. **Build**: Build → **Steam — all desktop depots** (or `BuildAll.Steam`).
    Outputs land in `builds/windows`, `builds/macos`, `builds/linux`.
-7. **Upload**: fill in the App ID and depot ids in `steam/app_build.vdf`,
+2. **Upload**: fill in the App ID and depot ids in `steam/app_build.vdf`,
    install the [Steamworks SDK](https://partner.steamgames.com/downloads/list),
    and from its `tools/ContentBuilder/builder` directory:
    ```sh
    ./steamcmd.sh +login YOUR_ACCOUNT +run_app_build /full/path/to/steam/app_build.vdf +quit
    ```
-   Then set the branch live in Steamworks. Achievements and the rest of the
-   Steamworks feature set are optional and not used.
+   Then set the launch options per OS and set the branch live in Steamworks.
+   The game itself uses no Steam features.
 
 ### Windows
 
@@ -441,7 +415,7 @@ StarshipCraft.app`. Outside Steam, notarize with your Developer ID.
 
 Install the *Linux Build Support* module. `BuildAll.Linux` →
 `builds/linux/StarshipCraft.x86_64`. The Deck runs the Linux depot under
-Steam; LAN co-op with the Deck needs port 7777 open on the host.
+Steam.
 
 ### Android
 
@@ -457,20 +431,27 @@ Steam; LAN co-op with the Deck needs port 7777 open on the host.
 1. On a Mac with Xcode, install the *iOS Build Support* module.
 2. `BuildAll.IOS` → an Xcode project in `builds/ios/`.
 3. Open `Unity-iPhone.xcodeproj`, set your team under *Signing &
-   Capabilities*, build to device or archive for App Store Connect. The
-   local-network usage description (needed for LAN co-op on iOS 14+) is
-   injected into Info.plist by the build script.
+   Capabilities*, build to device or archive for App Store Connect.
 
 ### WebGL
 
-`BuildAll.WebGL` → `builds/webgl`. Single player only: browsers have no raw
-sockets, so co-op (LAN and Steam) is unavailable there.
+`BuildAll.WebGL` → `builds/webgl`. Play it locally with `Tools/web/serve.sh`
+(a browser won't load it from a `file://` path).
 
-### LAN co-op on every platform
+**On the website:** the playable copy lives in `docs/play/` and runs inside
+`docs/index.html`. After a new build, update it with:
 
-Port **7777/TCP** must be reachable between machines: allow it through the
-Windows firewall prompt on first host; on iOS accept the local-network dialog.
-Desktop, Android and iOS crews can all join each other.
+```sh
+rsync -a --delete builds/webgl/ docs/play/
+```
+
+Then commit and push. It is about 6 MB and works on any static host with no
+special server headers.
+
+**To build it** you need the *WebGL Build Support* module for 2020.3.16f1 (Unity
+Hub → Installs → Add modules). Unity 2020.3 also needs Python 2, which current
+macOS no longer ships: install one (PyPy 2.7 works) and set `EMSDK_PYTHON` to it
+before starting Unity.
 
 ---
 
@@ -479,6 +460,14 @@ Desktop, Android and iOS crews can all join each other.
 - Legacy `.blend` files and prefabs under `Assets/` are from an earlier
   prototype and unused.
 - `docs/index.html` is the project website.
-- The campaign tables (`StoryData.cs`, `StoryNpc.cs`) and the co-op protocol
-  (`NetSession.cs`) have no Unity dependencies, so they can be validated and
-  loopback-tested headless under mono without opening the editor.
+- **Checks you can run without opening the editor** live in `Tools/headless/`
+  (outside `Assets`, so Unity never compiles them):
+  - `Tools/headless/run.sh` — a few seconds. Compiles every script with
+    Unity's bundled compiler, validates the campaign, cast, progression and
+    contract tables.
+  - `Tools/headless/smoke.sh` — copies the project to a scratch folder and
+    runs the real Unity editor there in batch mode: compiles scripts and
+    shaders, builds the world, every hull and part and all six planet
+    surfaces (seam, solid ground, towns), and exercises navigation, field
+    repair, the AI and the pools. The first run imports everything (minutes);
+    set `SMOKE_DIR=<dir>` to keep the import and later runs take ~30 s.

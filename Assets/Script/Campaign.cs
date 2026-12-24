@@ -481,7 +481,8 @@ public class Campaign : MonoBehaviour
         float speed = ship.Body.isKinematic ? 0f : ship.Body.velocity.magnitude;
 
         if (gm.Surface != null)
-            return ship.transform.position.y - gm.Surface.Center.y < 22f && speed < 12f;
+            return ship.transform.position.y - gm.Surface.Center.y
+                 - gm.Surface.HeightAt(ship.transform.position) < 22f && speed < 12f;
 
         if (Carrier.Instance == null) return false;
         Vector3 d = ship.transform.position - Carrier.Instance.PadCenter;
@@ -664,7 +665,7 @@ public class Campaign : MonoBehaviour
             Quaternion.LookRotation(me.position - at), "BOSS:" + o.boss);
         if (ship == null) return;
         ship.scoreValue = 3000;
-        ship.gameObject.AddComponent<NPCController>();
+        ship.gameObject.AddComponent<NPCController>().Capital = true; // holds range, no jousting
         bossShip = ship;
         bossBlocks0 = ship.BlockCount;
         if (announce) gm.AnnounceMsg(NpcData.BossName(o.boss) + " — ENGAGING");
@@ -752,7 +753,7 @@ public class Campaign : MonoBehaviour
             best = WingHailRange;
             foreach (var s in gm.Ships)
             {
-                if (s == null || s == me || s.faction != Faction.Ally || s.RemoteAvatar) continue;
+                if (s == null || s == me || s.faction != Faction.Ally) continue;
                 float d = (s.transform.position - p).magnitude;
                 if (d >= best) continue; // distance first: GetComponent only for candidates
                 var npc = s.GetComponent<NPCController>();
@@ -932,7 +933,7 @@ public class Campaign : MonoBehaviour
             }
 
             Vector3 at;
-            if (gm.Surface != null) at = gm.Surface.Center + post.offset;
+            if (gm.Surface != null) at = gm.Surface.Place(post.offset);
             else
             {
                 Vector3 anchor;
@@ -943,6 +944,7 @@ public class Campaign : MonoBehaviour
             go.transform.SetParent(npcRoot, false);
             go.transform.position = at;
             go.AddComponent<StoryNpc>().who = post.who;
+            if (gm.Surface != null) gm.Surface.Track(go.transform);
 
             // A small lit beacon so a shrine or an array reads as a place.
             // The deck already reads as the deck, so the carrier gets none.
@@ -1016,12 +1018,12 @@ public class Campaign : MonoBehaviour
                            o.kind == ObjKind.Escort;
         if (!needsMarker && o.anchor.Length == 0) return false;
 
-        // Inside a world, every marker hangs off the surface centre: the offsets
-        // in StoryData stay well within a quarter of the loop, so a marker can
-        // never sit across the toroidal seam from the player.
+        // Inside a world, every marker hangs off the surface centre, lifted onto
+        // the terrain, at whichever copy of the loop is nearest the player.
         if (gm.Surface != null && o.zone != "SPACE")
         {
-            pos = gm.Surface.Center + o.offset;
+            pos = gm.Surface.Place(o.offset);
+            if (gm.PlayerShip != null) pos = gm.Surface.Nearest(pos, gm.PlayerShip.transform.position);
             return true;
         }
 
@@ -1066,7 +1068,7 @@ public class Campaign : MonoBehaviour
         if (o != null && gm.PlayerShip != null && TryMarker(o, out marker))
         {
             float range = (marker - gm.PlayerShip.transform.position).magnitude;
-            hudRange = range > 1200f ? (range / 1000f).ToString("0.0") + " km" : range.ToString("0") + " m";
+            hudRange = gm.DistanceText(range);
         }
         else hudRange = "";
     }
@@ -1141,6 +1143,21 @@ public class Campaign : MonoBehaviour
         }
     }
 
+    const float CommsWidth = 730f;
+    GUIContent commsContent;
+    float commsH;
+
+    // Measured once per line, not on every GUI pass.
+    float CommsHeight(GUIStyle style, string body)
+    {
+        if (commsContent == null || commsContent.text != body)
+        {
+            commsContent = new GUIContent(body);
+            commsH = style.CalcHeight(commsContent, CommsWidth);
+        }
+        return commsH;
+    }
+
     // The channel: comms subtitle, the hail prompt (a button, so phones can
     // tap it) and the choice card. Drawn in Free Flight too, for wingman
     // orders. Buttons only SET flags that Tick consumes — no state changes
@@ -1150,14 +1167,17 @@ public class Campaign : MonoBehaviour
         // Comms subtitle, above the turbo bar.
         if (commsLine.Length > 0)
         {
-            string who = Speaker(commsLine);
-            panel(new Rect(sw * 0.5f - 380f, sh - 132f, 760f, 58f));
+            string who = Speaker(commsLine), body = Body(commsLine);
             med.fontSize = 18;
             med.alignment = TextAnchor.UpperLeft;
+            // Half the script runs to two lines: the panel grows upward to
+            // fit, so its foot never drops onto the shield and turbo bars.
+            float bodyH = CommsHeight(med, body), top = sh - 74f - 34f - bodyH;
+            panel(new Rect(sw * 0.5f - 380f, top, 760f, bodyH + 34f));
             med.normal.textColor = SpeakerColor(who);
-            GUI.Label(new Rect(sw * 0.5f - 366f, sh - 126f, 160f, 24f), who, med);
+            GUI.Label(new Rect(sw * 0.5f - 366f, top + 5f, 700f, 24f), who, med);
             med.normal.textColor = Color.white;
-            GUI.Label(new Rect(sw * 0.5f - 366f, sh - 104f, 730f, 44f), Body(commsLine), med);
+            GUI.Label(new Rect(sw * 0.5f - 366f, top + 27f, CommsWidth, bodyH), body, med);
             med.fontSize = 24;
             med.alignment = TextAnchor.MiddleCenter;
         }

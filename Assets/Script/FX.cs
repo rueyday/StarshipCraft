@@ -444,8 +444,50 @@ public static class FX
 
     static readonly Dictionary<string, Material> matCache = new Dictionary<string, Material>();
 
+    // No bloom or HDR here: a glow brighter than white just clips every channel
+    // and loses its colour, so a violet exhaust and a cyan lamp both come out as
+    // the same flat white disc. Cap it by its strongest channel instead.
+    static Color Glowing(Color e, float cap)
+    {
+        float m = e.maxColorComponent;
+        return m > cap ? e * (cap / m) : e;
+    }
+
+    // What the metal reflects. Hulls are nearly all metal, and metal with
+    // nothing to mirror is black: the editor quietly bakes a sky for it, a
+    // built game has none. So: a dim blue void, a bright patch where the star
+    // is and a cool rim light opposite.
+    public static Cubemap Reflections(Vector3 toStar)
+    {
+        const int N = 32;
+        var cube = new Cubemap(N, TextureFormat.RGBA32, true) { name = "Reflections" };
+        Vector3 rim = new Vector3(-toStar.x, 0.25f, -toStar.z).normalized;
+        var px = new Color[N * N];
+        for (int f = 0; f < 6; f++)
+        {
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float u = (x + 0.5f) / N * 2f - 1f, v = 1f - (y + 0.5f) / N * 2f;
+                    Vector3 d = f == 0 ? new Vector3(1f, v, -u) : f == 1 ? new Vector3(-1f, v, u)
+                              : f == 2 ? new Vector3(u, 1f, -v) : f == 3 ? new Vector3(u, -1f, v)
+                              : f == 4 ? new Vector3(u, v, 1f)  : new Vector3(-u, v, -1f);
+                    d.Normalize();
+                    Color c = Color.Lerp(new Color(0.1f, 0.12f, 0.17f), new Color(0.42f, 0.5f, 0.64f), d.y * 0.5f + 0.5f);
+                    c += new Color(1f, 0.94f, 0.82f) * (0.75f * Mathf.Pow(Mathf.Clamp01(Vector3.Dot(d, toStar)), 6f));
+                    c += new Color(0.35f, 0.6f, 0.9f) * (0.35f * Mathf.Pow(Mathf.Clamp01(Vector3.Dot(d, rim)), 4f));
+                    c.a = 1f;
+                    px[y * N + x] = c;
+                }
+            cube.SetPixels(px, (CubemapFace)f);
+        }
+        cube.Apply(true);
+        return cube;
+    }
+
     public static Material Standard(Color color, Color emission, float metallic = 0.6f, float smooth = 0.65f)
     {
+        emission = Glowing(emission, 1.1f);
         string key = $"{color}|{emission}|{metallic}|{smooth}";
         if (matCache.TryGetValue(key, out var m)) return m;
 
@@ -469,6 +511,7 @@ public static class FX
     public static Material Standard(Color color, Color emission, float metallic, float smooth,
                                     string texKey, float tile = 1f)
     {
+        emission = Glowing(emission, 1.9f); // the mask dims most of it again
         string key = $"{color}|{emission}|{metallic}|{smooth}|{texKey}|{tile}";
         if (matCache.TryGetValue(key, out var m)) return m;
 
@@ -701,10 +744,12 @@ public static class FX
 
         var main = ps.main;
         main.startLifetime   = new ParticleSystem.MinMaxCurve(0.25f, 0.45f);
-        main.startSpeed      = new ParticleSystem.MinMaxCurve(6f, 10f);
-        main.startSize       = new ParticleSystem.MinMaxCurve(0.25f, 0.55f);
+        main.startSpeed      = new ParticleSystem.MinMaxCurve(7f, 13f);
+        main.startSize       = new ParticleSystem.MinMaxCurve(0.4f, 0.85f);
         main.startColor      = new ParticleSystem.MinMaxGradient(tint, new Color(1f, 0.55f, 0.1f));
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        // Rides with the ship: left behind in the world, a plume at 60 m/s is
+        // a scatter of loose dots, not a flame.
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
         main.maxParticles    = 200;
 
         var shape = ps.shape;
@@ -904,17 +949,38 @@ public static class FX
     }
 
     // Tumbling block that flies off a damaged ship, glows, then fades away.
+    // Pooled like bursts and flashes: a ship dying throws up to fourteen of
+    // these, and each used to be a GameObject + Rigidbody built and destroyed.
+    static readonly Stack<DebrisPiece> debrisPool = new Stack<DebrisPiece>();
+
     public static void Debris(Vector3 pos, Quaternion rot, Material mat, Vector3 vel)
     {
-        var go = new GameObject("Debris");
-        go.transform.SetPositionAndRotation(pos, rot);
-        go.AddComponent<MeshFilter>().mesh = MeshFactory.CubeMesh();
-        go.AddComponent<MeshRenderer>().material = mat;
-        var rb = go.AddComponent<Rigidbody>();
-        rb.useGravity = false;
-        rb.velocity = vel + Random.insideUnitSphere * 3f;
-        rb.angularVelocity = Random.insideUnitSphere * 6f;
-        Object.Destroy(go, 3f);
+        DebrisPiece d = null;
+        while (debrisPool.Count > 0 && d == null) d = debrisPool.Pop();
+        if (d == null)
+        {
+            var go = new GameObject("Debris");
+            go.AddComponent<MeshFilter>().mesh = MeshFactory.CubeMesh();
+            d = go.AddComponent<DebrisPiece>();
+            d.rend = go.AddComponent<MeshRenderer>();
+            d.rb = go.AddComponent<Rigidbody>();
+            d.rb.useGravity = false;
+        }
+        else d.gameObject.SetActive(true);
+
+        d.transform.SetPositionAndRotation(pos, rot);
+        d.transform.localScale = Vector3.one;
+        d.rend.sharedMaterial = mat;
+        d.rb.velocity = vel + Random.insideUnitSphere * 3f;
+        d.rb.angularVelocity = Random.insideUnitSphere * 6f;
+        d.Arm(3f);
+    }
+
+    internal static void RecycleDebris(DebrisPiece d)
+    {
+        if (d == null) return;
+        d.gameObject.SetActive(false);
+        debrisPool.Push(d);
     }
 
     // Sparkling dust torus for a planet's ring. Donut shape emits around the
@@ -1124,7 +1190,7 @@ public static class FX
         var main = ps.main;
         main.startLifetime   = 1e6f;
         main.startSpeed      = 0f;
-        main.startSize       = new ParticleSystem.MinMaxCurve(0.4f, 1.6f);
+        main.startSize       = new ParticleSystem.MinMaxCurve(16f, 64f);
         // Stars get real spectral-class spread instead of one blue-to-cream
         // lerp: RandomColor picks a point anywhere along the temperature ramp.
         var ramp = new Gradient();
@@ -1146,8 +1212,10 @@ public static class FX
 
         var shape = ps.shape;
         shape.shapeType   = ParticleSystemShapeType.Sphere;
-        shape.radius      = 550f;
+        // Far enough out that hills and towns hide them, inside the far clip.
+        shape.radius      = 22000f;
         shape.radiusThickness = 0.35f; // hollow-ish shell so stars stay distant
+        ps.GetComponent<ParticleSystemRenderer>().sortingOrder = -20; // behind the sky dome (Weather)
         ps.Emit(1200);
 
         Nebula(parent);
@@ -1185,6 +1253,28 @@ public static class FX
         shape.radius      = 480f;
         shape.radiusThickness = 0.25f;
         ps.Emit(44);
+    }
+}
+
+// A tumbling chunk of hull: shrinks away over its last half second, then
+// goes back to FX's pool.
+public class DebrisPiece : MonoBehaviour
+{
+    public Renderer rend;
+    public Rigidbody rb;
+    float t;
+    bool armed;
+
+    public void Arm(float seconds) { t = seconds; armed = true; }
+
+    void Update()
+    {
+        if (!armed) return;
+        t -= Time.deltaTime;
+        if (t < 0.5f) transform.localScale = Vector3.one * Mathf.Max(0f, t * 2f);
+        if (t > 0f) return;
+        armed = false;
+        FX.RecycleDebris(this);
     }
 }
 

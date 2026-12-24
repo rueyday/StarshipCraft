@@ -2,7 +2,7 @@ using UnityEngine;
 
 // One skin for every screen. Everything here is rasterised once at startup
 // (rounded rectangles, rings, a vignette) and handed to IMGUI as 9-sliced
-// style backgrounds, so the shipyard, the story menu, the co-op lobby and the
+// style backgrounds, so the shipyard, the story menu and the
 // flight HUD all change together when a colour changes here.
 //
 // Rules: build once (Build), read anywhere; nothing in this file writes game
@@ -52,6 +52,9 @@ public static class HudSkin
         //    choice card, touch buttons) pick this up through GUI.skin. ─────
         Skin = Object.Instantiate(GUI.skin);
         Skin.hideFlags = HideFlags.HideAndDontSave;
+        // A browser has no system fonts to borrow glyphs from, and Unity's
+        // built-in one there lacks the dash and dots half the HUD uses.
+        if (Web.Active) Skin.font = Resources.Load<Font>("Fonts/LiberationSans-Regular");
 
         Button = Skin.button;
         SetBg(Button.normal, btnTex, Cyan);

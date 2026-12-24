@@ -14,7 +14,6 @@ public class Bullet : MonoBehaviour
 {
     public Faction faction;
     public int damage = 1;      // charged shots (Gun Mk III) hit for more
-    public bool cosmetic;       // someone else's shot, mirrored over the network: light, no damage
 
     // Every bolt in flight. ClearWorld/DespawnTransient walk this instead of
     // paying for a FindObjectsOfType sweep.
@@ -31,13 +30,11 @@ public class Bullet : MonoBehaviour
     float age;
 
     public static Bullet Spawn(Vector3 pos, Vector3 velocity, Faction faction,
-                               Collider owner = null, int damage = 1, float scale = 1f,
-                               bool cosmetic = false)
+                               Collider owner = null, int damage = 1, float scale = 1f)
     {
         Bullet b = pool.Count > 0 ? pool.Pop() : Build();
         b.faction = faction;
         b.damage = damage;
-        b.cosmetic = cosmetic;
         b.age = 0f;
 
         Color c = FX.Accent(faction);
@@ -120,6 +117,14 @@ public class Bullet : MonoBehaviour
         pool.Push(this);
     }
 
+    // The looping surface moved everything back one lap.
+    public void Shift(Vector3 by)
+    {
+        transform.position += by;
+        rb.position = transform.position;
+        trail.Clear(); // or it streaks across the whole map
+    }
+
     // Wipe every bolt in flight (scene swaps, respawns, new runs).
     public static void DespawnAll()
     {
@@ -141,7 +146,6 @@ public class Bullet : MonoBehaviour
         if (ast != null)
         {
             FX.Impact(transform.position, new Color(1f, 0.8f, 0.5f));
-            if (cosmetic) { Despawn(); return; } // rocks are local; only real bolts break them
             if (faction == Faction.Player && gm != null) gm.OnPlayerHitConfirm();
             ast.Hit(faction == Faction.Player);
             Despawn();
@@ -153,43 +157,21 @@ public class Bullet : MonoBehaviour
         {
             if (ship.faction == faction) { Despawn(); return; }
 
-            // A mirrored shot only sparks: the damage it did was already
-            // applied by the machine that fired it, and reported to the owner.
-            if (cosmetic)
-            {
-                FX.Impact(col2.GetContact(0).point, FX.Accent(faction));
-                Despawn();
-                return;
-            }
-
-            // Someone else's ship (a crewmate, or the host's NPC): report the
-            // hit to its owner in its own frame; the hull breaks over there.
-            if (ship.RemoteAvatar)
-            {
-                FX.Impact(col2.GetContact(0).point, FX.Accent(faction));
-                if (faction == Faction.Player && gm != null) gm.OnPlayerHitConfirm();
-                // Only shots that exist for everyone count: your own gun, or
-                // the host's NPCs. A client's local sky (off in another zone)
-                // must not wound crewmates with ships they can't see.
-                var net = NetLink.Instance;
-                if (net != null && (faction == Faction.Player || net.IsHost))
-                    net.ReportHit(ship, col2.GetContact(0).point, damage);
-                Despawn();
-                return;
-            }
-
             if (gm != null)
             {
                 if (ship == gm.PlayerShip) gm.OnPlayerDamaged(-travel); // toward the shooter
                 else if (faction == Faction.Player) gm.OnPlayerHitConfirm();
             }
-            if (faction == Faction.Player && NetLink.Instance != null && NetLink.Instance.Active)
-                ship.LastHitBy = NetLink.Instance.Session.LocalId; // host's own kill credit
+            if (faction == Faction.Player) ship.PlayerHitTime = Time.time; // streak credit
             ship.TakeHit(col2.GetContact(0).point, damage);
             Despawn();
             return;
         }
 
+        // Ground, carrier, buildings: nothing breaks, but the shot visibly lands.
+        Vector3 at = col2.GetContact(0).point;
+        FX.Impact(at, new Color(1f, 0.8f, 0.55f));
+        SFX.Play(SFX.Id.Hit, at, 0.5f, 0.8f);
         Despawn();
     }
 }

@@ -192,6 +192,14 @@ public class ShipBlueprint
         return true;
     }
 
+    // True when a cell has a face-adjacent block — i.e. something could be
+    // bolted on there (field repair regrows a hull outward from what's left).
+    public bool Touches(Vector3Int pos)
+    {
+        foreach (var f in Faces) if (Blocks.ContainsKey(pos + f)) return true;
+        return false;
+    }
+
     // Removes a block (never the Core). Returns every cell that actually went away,
     // including blocks orphaned from the Core by the removal.
     public List<Vector3Int> Remove(Vector3Int pos)

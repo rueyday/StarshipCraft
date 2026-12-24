@@ -6,7 +6,7 @@ using UnityEngine;
 // loop owned by Ship. Master volume lives in GameSettings.
 public static class SFX
 {
-    public enum Id { Laser, Hit, Hurt, Boom, BigBoom, Click, Confirm, Warp, Clank, Place }
+    public enum Id { Laser, Hit, Hurt, Boom, BigBoom, Click, Confirm, Warp, Clank, Place, Rock }
 
     const int SR = 44100;
     static AudioSource[] pool;
@@ -32,7 +32,7 @@ public static class SFX
             pool[i].maxDistance = 450f;
         }
 
-        clips = new AudioClip[10];
+        clips = new AudioClip[11];
         clips[(int)Id.Laser]   = Laser();
         clips[(int)Id.Hit]     = Hit();
         clips[(int)Id.Hurt]    = Hurt();
@@ -43,6 +43,7 @@ public static class SFX
         clips[(int)Id.Warp]    = Warp();
         clips[(int)Id.Clank]   = Clank();
         clips[(int)Id.Place]   = Place();
+        clips[(int)Id.Rock]    = Rock();
         humClip = Hum();
     }
 
@@ -62,6 +63,7 @@ public static class SFX
         next = (next + 1) % pool.Length;
         src.transform.position = pos;
         src.spatialBlend = spatial;
+        src.ignoreListenerPause = spatial == 0f; // menu clicks still sound while paused
         src.pitch = pitch;
         src.PlayOneShot(clips[(int)id], vol * GameSettings.volume);
     }
@@ -123,6 +125,26 @@ public static class SFX
                  + Mathf.Sin(2f * Mathf.PI * 240f * t) * Mathf.Exp(-22f * t) * 0.4f;
         }
         return Bake("hit", d);
+    }
+
+    static AudioClip Rock() // stone splitting: a hard crack, then rubble
+    {
+        var d = Buf(0.55f);
+        var rng = new System.Random(5);
+        float lp = 0f, grain = 0f;
+        for (int i = 0; i < d.Length; i++)
+        {
+            float t = i / (float)SR;
+            float white = (float)rng.NextDouble() * 2f - 1f;
+            lp += (white - lp) * 0.22f;
+            if (rng.NextDouble() < 0.0025) grain = 1f; // loose pieces knocking together
+            grain *= 0.996f;
+            d[i] = Mathf.Clamp(white * Mathf.Exp(-70f * t) * 0.8f
+                 + lp * Mathf.Exp(-9f * t) * 1.3f
+                 + lp * grain * Mathf.Exp(-5f * t) * 1.1f
+                 + Mathf.Sin(2f * Mathf.PI * (120f - 70f * t) * t) * Mathf.Exp(-13f * t) * 0.6f, -1f, 1f);
+        }
+        return Bake("rock", d);
     }
 
     static AudioClip Hurt() // low thump when your own hull takes it

@@ -40,9 +40,14 @@ public class SpacePlanet : MonoBehaviour
 
     // Transparent shells all share one bounds centre, so the painter's-order
     // sort between them is undefined — each layer gets its own queue.
-    const int QCloud = 3000, QAtmo = 3001, QHalo = 3002, QShell = 3003;
+    const int QCloud = 3000, QHalo = 3002;
 
-    Transform ringRoot, globe, cloudShell, cloudDeck, cloudLayer;
+    // The ground nearly fills the entry sphere, with the clouds in the gap: you
+    // fly down INTO a planet's weather, not through a bubble around it.
+    // (Perlin mountains reach 1.06 x GlobeRadius, still under the clouds.)
+    const float GlobeRadius = 1.36f, CloudRadius = 1.47f;
+
+    Transform ringRoot, globe, clouds;
     float ringInner, ringOuter, ringTick, spinDeg;
     Quaternion ringTilt;
 
@@ -60,7 +65,7 @@ public class SpacePlanet : MonoBehaviour
         var globe = new GameObject("Globe");
         globe.transform.SetParent(go.transform, false);
         globe.AddComponent<MeshFilter>().mesh =
-            MeshFactory.CreatePlanetMesh(def.name.GetHashCode() & 0xFFF, def.radius);
+            MeshFactory.CreatePlanetMesh(def.name.GetHashCode() & 0xFFF, def.radius * GlobeRadius);
         // Rock grain tiled over the lat/long UVs — from inside the cloud shell
         // the globe fills the screen, and a flat tint reads as a beach ball.
         globe.AddComponent<MeshRenderer>().material = WorldArt.Surface(
@@ -68,59 +73,72 @@ public class SpacePlanet : MonoBehaviour
         p.globe = globe.transform;
         p.spinDeg = Mathf.Clamp(1.5f * 700f / def.radius, 0.3f, 2f);
         if (def.hasOcean)
-            p.AddSphere("Ocean", def.radius * 0.985f,
+            p.AddSphere("Ocean", def.radius * GlobeRadius * 0.985f,
                 FX.Standard(def.ocean, def.ocean * 0.25f, 0.1f, 0.95f));
 
         // Night-side city lights: one stationary dot system parented to the
         // terrain, so the constellations turn with the world.
         if (def.Inhabited)
-            p.Shell("CityLights", globe.transform, def.radius * 1.004f,
+            p.Shell("CityLights", globe.transform, def.radius * GlobeRadius * 1.004f,
                     def.radius * 0.011f, 320, new Color(1f, 0.78f, 0.42f, 0.55f),
                     new Color(1f, 0.55f, 0.3f, 0.35f));
 
-        // A dead world has no air: no deck, no haze, just rock and starlight.
-        if (!dead)
-        {
-            // Lit haze shell — being lit is the point, it carries the
-            // terminator around the curve — plus additive puffs on their own
-            // drifting root so the cover reads as broken, not painted on.
-            p.cloudDeck = p.AddSphere("CloudDeck", def.radius * 1.04f,
-                WorldArt.Glass(new Color(tint.r, tint.g, tint.b, 0.12f), QCloud));
-
-            var layer = new GameObject("CloudLayer");
-            layer.transform.SetParent(go.transform, false);
-            p.cloudLayer = layer.transform;
-            p.Shell("CloudPuffs", layer.transform, def.radius * 1.05f,
-                    def.radius * 0.1f, 220, new Color(1f, 1f, 1f, 0.09f),
-                    new Color(tint.r, tint.g, tint.b, 0.07f));
-
-            p.AddSphere("Atmosphere", def.radius * 1.1f,
-                WorldArt.Glass(new Color(tint.r, tint.g, tint.b, 0.07f), QAtmo));
-        }
+        // The cloud deck IS the door: it sits just inside EntryRadius, so the
+        // moment you touch the clouds is the moment the descent begins. A dead
+        // world has no weather, only the faintest rim of dust.
+        p.clouds = p.AddSphere("Clouds", def.radius * CloudRadius, CloudMat(def.weather, tint));
 
         // Limb glow. A camera-facing additive quad centred on the planet: the
         // globe's own depth carves out the disc, leaving exactly the rim. Its
         // bright edge is aimed at the star, which sells the terminator.
         var halo = new GameObject("Halo");
         halo.transform.SetParent(go.transform, false);
-        halo.transform.localScale = Vector3.one * def.radius * 2.9f;
+        halo.transform.localScale = Vector3.one * def.radius * GlobeRadius * 2.9f;
         halo.AddComponent<MeshFilter>().mesh = WorldArt.Quad();
         halo.AddComponent<MeshRenderer>().material = WorldArt.Glow(WorldArt.HaloTex(),
             new Color(tint.r, tint.g, tint.b, dead ? 0.1f : 0.55f), QHalo);
         halo.AddComponent<BillboardGlow>();
 
-        // The cloud shell IS the door: fly through it to enter the world.
-        Color shell = def.weather == WeatherKind.Dust   ? new Color(0.9f, 0.75f, 0.5f, 0.16f)
-                    : def.weather == WeatherKind.Snow   ? new Color(0.85f, 0.9f, 1f, 0.15f)
-                    : def.weather == WeatherKind.Ember  ? new Color(1f, 0.5f, 0.3f, 0.17f)
-                    : def.weather == WeatherKind.Aurora ? new Color(0.5f, 1f, 0.75f, 0.2f)
-                    : def.weather == WeatherKind.Quiet  ? new Color(0.14f, 0.13f, 0.17f, 0.3f)
-                    : new Color(1f, 1f, 1f, 0.14f);
-        p.cloudShell = p.AddSphere("CloudShell", def.EntryRadius, WorldArt.Glass(shell, QShell));
-
         if (def.hasBelt) p.BuildBelt();
         if (def.hasRing) p.BuildRing();
         return p;
+    }
+
+    static Material CloudMat(WeatherKind w, Color tint)
+    {
+        var shader = Shader.Find("StarshipCraft/Clouds");
+        if (shader == null) return WorldArt.Glass(new Color(tint.r, tint.g, tint.b, 0.3f), QCloud);
+        Color sunlit, shade;
+        float cover, scale, bands;
+        switch (w)
+        {
+            case WeatherKind.Dust: // storm belts wrapped right around the world
+                sunlit = new Color(0.93f, 0.76f, 0.5f); shade = new Color(0.5f, 0.34f, 0.2f);
+                cover = 0.72f; scale = 2f; bands = 4.5f; break;
+            case WeatherKind.Snow:
+                sunlit = new Color(0.96f, 0.98f, 1f); shade = new Color(0.55f, 0.65f, 0.78f);
+                cover = 0.68f; scale = 2.6f; bands = 1.4f; break;
+            case WeatherKind.Ember: // smoke, not vapour
+                sunlit = new Color(0.42f, 0.3f, 0.26f); shade = new Color(0.16f, 0.09f, 0.08f);
+                cover = 0.6f; scale = 2.8f; bands = 1.6f; break;
+            case WeatherKind.Aurora:
+                sunlit = new Color(0.78f, 0.97f, 0.92f); shade = new Color(0.22f, 0.5f, 0.5f);
+                cover = 0.52f; scale = 2.4f; bands = 2.2f; break;
+            case WeatherKind.Quiet:
+                sunlit = shade = new Color(0.3f, 0.3f, 0.33f);
+                cover = 0f; scale = 2f; bands = 1f; break;
+            default:
+                sunlit = Color.white; shade = new Color(0.46f, 0.53f, 0.64f);
+                cover = 0.56f; scale = 2.4f; bands = 1.5f; break;
+        }
+        var m = new Material(shader) { renderQueue = QCloud };
+        m.SetColor("_Color", sunlit);
+        m.SetColor("_Shade", shade);
+        m.SetColor("_Haze", new Color(tint.r, tint.g, tint.b, w == WeatherKind.Quiet ? 0.25f : 0.8f));
+        m.SetFloat("_Cover", cover);
+        m.SetFloat("_Scale", scale);
+        m.SetFloat("_Bands", bands);
+        return m;
     }
 
     // The colour the world's air scatters — drives haze, limb glow and rings.
@@ -289,12 +307,10 @@ public class SpacePlanet : MonoBehaviour
 
     void Update()
     {
-        // Worlds are alive: terrain turns slowly, the deck and the broken
-        // cover above it drift against it at different rates.
+        // Worlds are alive: terrain turns slowly and the clouds
+        // drift against it.
         if (globe != null) globe.Rotate(Vector3.up * spinDeg * Time.deltaTime, Space.Self);
-        if (cloudDeck != null) cloudDeck.Rotate(Vector3.up * -spinDeg * 0.35f * Time.deltaTime, Space.Self);
-        if (cloudLayer != null) cloudLayer.Rotate(Vector3.up * -spinDeg * 0.55f * Time.deltaTime, Space.Self);
-        if (cloudShell != null) cloudShell.Rotate(Vector3.up * -spinDeg * 0.6f * Time.deltaTime, Space.Self);
+        if (clouds != null) clouds.Rotate(Vector3.up * -spinDeg * 0.35f * Time.deltaTime, Space.Self);
 
         if (ringRoot == null) return;
         ringRoot.Rotate(Vector3.up * RingSpinDeg * Time.deltaTime, Space.Self);
@@ -379,7 +395,7 @@ public static class WorldArt
             Mathf.Lerp(Hash(xa, yb, seed), Hash(xb, yb, seed), fx), fy);
     }
 
-    static float Fbm(float u, float v, int lattice, int seed, int oct)
+    public static float Fbm(float u, float v, int lattice, int seed, int oct)
     {
         float sum = 0f, amp = 0.5f, norm = 0f;
         int l = lattice;
@@ -492,7 +508,9 @@ public static class WorldArt
                 float u = (x + 0.5f) / W, v = (y + 0.5f) / H;
                 float band = 0.45f + 0.55f * Mathf.Abs(Mathf.Sin(u * 31f + 4f * PN(u * 8f, 0f, 8, 61)));
                 band *= 0.6f + 0.6f * PN(u * 26f, v * 24f, 24, 71);    // clumping
-                band *= Mathf.SmoothStep(0f, 0.09f, u) * Mathf.SmoothStep(0f, 0.12f, 1f - u);
+                // Fade both rims. (Mathf.SmoothStep is an eased lerp, not the shader's
+                // edge function: SmoothStep(0, 0.09, u) is just "almost zero".)
+                band *= Mathf.SmoothStep(0f, 1f, u / 0.09f) * Mathf.SmoothStep(0f, 1f, (1f - u) / 0.12f);
                 if (Mathf.Abs(u - 0.63f) < 0.03f) band *= 0.1f;        // Cassini gap
                 if (Mathf.Abs(u - 0.29f) < 0.014f) band *= 0.25f;
                 byte a = (byte)Mathf.Clamp(band * 255f, 0f, 255f);
@@ -556,14 +574,9 @@ public static class WorldArt
         string key = "w|" + (tex == null ? "-" : tex.name) + $"|{tint}|{queue}";
         Material m;
         if (mats.TryGetValue(key, out m)) return m;
-        m = new Material(Shader.Find("Particles/Standard Unlit"));
+        m = new Material(Shader.Find("StarshipCraft/Glow"));
         m.SetTexture("_MainTex", tex);
         m.SetColor("_Color", tint);
-        m.SetFloat("_Mode", 4f); // additive, same recipe as FX.ParticleMat
-        m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-        m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-        m.SetInt("_ZWrite", 0);
-        m.EnableKeyword("_ALPHABLEND_ON");
         m.renderQueue = queue;
         mats[key] = m;
         return m;
@@ -703,7 +716,7 @@ public static class WorldArt
                 uv[k] = new Vector2(f, i / (float)segs * 4f);
             }
         }
-        var t = new int[segs * rows * 12]; // both windings: the sheet has no back
+        var t = new int[segs * rows * 6]; // the glow shader draws both sides
         int n = 0;
         for (int j = 0; j < rows; j++)
             for (int i = 0; i < segs; i++)
@@ -711,8 +724,6 @@ public static class WorldArt
                 int a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
                 t[n++] = a; t[n++] = c; t[n++] = b;
                 t[n++] = b; t[n++] = c; t[n++] = d;
-                t[n++] = a; t[n++] = b; t[n++] = c;
-                t[n++] = b; t[n++] = d; t[n++] = c;
             }
         m = Build("RingSheet", v, t, uv);
         meshes[key] = m;

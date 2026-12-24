@@ -1,9 +1,16 @@
 using UnityEngine;
 
-// Simple dogfight AI shared by allies and enemies.
-//  Enemies hunt the player (and player's allies). Allies hunt enemies and
+// Dogfight AI shared by allies and enemies.
+//  Enemies hunt the player (and the player's allies). Allies hunt enemies and
 //  fall into formation near the player when nothing hostile is around.
-//  GameSettings.npcSkill scales turn sharpness, throttle and trigger discipline.
+//
+//  A fighter flies attack RUNS, not a parking orbit: it leads its shots with
+//  the same intercept math as the player's reticle, and when it gets too
+//  close to turn inside its target it slashes past, extends, and comes back
+//  around. Taking a hit makes it jink. Mk III hulls use their hardware: flip
+//  when the target is behind, blink to close a long gap.
+//  GameSettings.npcSkill scales turn sharpness, throttle, and how honest the
+//  aim is (low skill = more scatter).
 public class NPCController : MonoBehaviour
 {
     Ship ship;
@@ -15,11 +22,22 @@ public class NPCController : MonoBehaviour
     // ship in its formation slot and only fires at hostiles that come close.
     [HideInInspector] public bool HoldFormation;
     [HideInInspector] public string Callsign = "";
+    // Capital hulls don't joust: they hold range and keep the battery on you.
+    [HideInInspector] public bool Capital;
     const float HoldEngageRange = 70f;
 
     const float PreferredRange = 28f;
+    const float BreakRange     = 20f;   // closer than this: slash past, don't park
     const float FireRange      = 75f;
-    const float FireCone       = 10f; // degrees
+    const float FireCone       = 10f;   // degrees
+
+    enum Mode { Attack, BreakOff }
+    Mode mode;
+    float modeT;          // BreakOff: time left. Attack: time before another break is allowed.
+    Vector3 breakDir;
+    float jinkT, jinkSign;
+    float errT;
+    Vector3 aimErr;
 
     void Awake()
     {
@@ -31,33 +49,20 @@ public class NPCController : MonoBehaviour
     {
         var gm = GameManager.Instance;
         if (gm == null || ship.Body == null) return;
+        float dt = Time.deltaTime;
 
-        retarget -= Time.deltaTime;
+        retarget -= dt;
         if (retarget <= 0f) { AcquireTarget(gm); retarget = 1.5f; }
+        if (target != null && target.Body == null) target = null;
 
-        Vector3 aimPoint;
-        bool hostile = target != null;
-        if (hostile)
+        if (target == null)
         {
-            // Lead the target by its velocity for believable gunnery.
-            float eta = Vector3.Distance(target.transform.position, transform.position) / 90f;
-            aimPoint = target.transform.position + target.Body.velocity * eta;
+            mode = Mode.Attack;
+            modeT = jinkT = 0f;
+            Idle(gm);
+            return;
         }
-        else if (ship.faction == Faction.Ally && gm.PlayerShip != null)
-        {
-            // Formation slot beside the player, drifting a little.
-            var p = gm.PlayerShip.transform;
-            aimPoint = p.position - p.forward * 10f +
-                       p.right * Mathf.Sin(Time.time * 0.3f + wanderSeed) * 12f;
-        }
-        else
-        {
-            // Lazy patrol orbit.
-            aimPoint = transform.position + Quaternion.Euler(0f,
-                Mathf.PerlinNoise(Time.time * 0.05f, wanderSeed) * 360f, 0f) * Vector3.forward * 30f;
-        }
-
-        Steer(aimPoint, hostile);
+        Engage(dt);
     }
 
     void AcquireTarget(GameManager gm)
@@ -77,26 +82,149 @@ public class NPCController : MonoBehaviour
         }
     }
 
-    void Steer(Vector3 worldAim, bool hostile)
+    // Nothing to shoot: wingmen hold a formation slot, everyone else patrols.
+    void Idle(GameManager gm)
+    {
+        Vector3 aimPoint;
+        if (ship.faction == Faction.Ally && gm.PlayerShip != null)
+        {
+            var p = gm.PlayerShip.transform;
+            aimPoint = p.position - p.forward * 10f +
+                       p.right * Mathf.Sin(Time.time * 0.3f + wanderSeed) * 12f;
+        }
+        else
+        {
+            aimPoint = transform.position + Quaternion.Euler(0f,
+                Mathf.PerlinNoise(Time.time * 0.05f, wanderSeed) * 360f, 0f) * Vector3.forward * 30f;
+        }
+        Steer(aimPoint, 14f, 7f, false, 0f);
+    }
+
+    void Engage(float dt)
     {
         float skill = GameSettings.npcSkill;
+        Vector3 myPos = transform.position;
+        Vector3 targetPos = target.transform.position;
+        Vector3 relPos = targetPos - myPos;
+        float dist = relPos.magnitude;
+        Vector3 myVel = ship.Body.isKinematic ? Vector3.zero : ship.Body.velocity;
+        Vector3 tVel = target.Body.isKinematic ? Vector3.zero : target.Body.velocity;
+        Vector3 relVel = tVel - myVel;
+
+        // Where a bolt fired now would meet them: bolts inherit the shooter's
+        // velocity, so only relative motion matters (same as the player's reticle).
+        Vector3 aim = targetPos;
+        float t;
+        if (Targeting.Lead(relPos, relVel, ship.BoltSpeed, out t) && t < 3f) aim += relVel * t;
+
+        // ...plus an honest amount of scatter, re-rolled about once a second.
+        // Skill 1 misses a moving target fairly often; skill 2 rarely does.
+        errT -= dt;
+        if (errT <= 0f) { errT = 0.9f; aimErr = Random.insideUnitSphere; }
+        aim += aimErr * dist * 0.04f * Mathf.Clamp(1.9f - skill, 0.15f, 1.5f);
+
+        if (Capital)
+        {
+            Steer(aim, 110f, 60f, false, 0f);
+            TryShoot(aim, myPos, dist, 170f, 14f);
+            return;
+        }
+
+        modeT -= dt;
+        if (mode == Mode.BreakOff)
+        {
+            if (modeT > 0f) { Steer(myPos + breakDir * 80f, 0f, 0f, true, 0f); return; }
+            mode = Mode.Attack;
+            modeT = 1.5f; // at least this long on the attack before another break
+        }
+        else if (dist < BreakRange && modeT <= 0f)
+        {
+            // Too close to turn inside them: slash past to one side and extend.
+            Vector3 to = relPos / Mathf.Max(dist, 0.01f);
+            Vector3 side = Vector3.Cross(to, transform.up);
+            if (side.sqrMagnitude < 0.01f) side = transform.right;
+            side = side.normalized * (Random.value < 0.5f ? -1f : 1f);
+            breakDir = (to * 0.5f + side + transform.up * Random.Range(-0.5f, 0.5f)).normalized;
+            // Inside a world, never break into the dirt.
+            var gm = GameManager.Instance;
+            if (gm != null && gm.Surface != null &&
+                myPos.y - gm.Surface.Center.y - gm.Surface.FloorAt(myPos) < 90f)
+            {
+                breakDir.y = Mathf.Abs(breakDir.y) + 0.5f;
+                breakDir.Normalize();
+            }
+            mode = Mode.BreakOff;
+            modeT = Random.Range(1.3f, 2.2f);
+            Steer(myPos + breakDir * 80f, 0f, 0f, true, 0f);
+            return;
+        }
+
+        // Mk III hardware: flip onto a target that got behind us, blink to
+        // close a long gap. Both carry their own cooldowns in Ship.
+        Vector3 local = transform.InverseTransformPoint(targetPos);
+        float ahead = local.z / Mathf.Max(local.magnitude, 0.01f);
+        if (ship.HasFlip && ahead < -0.6f && dist < 90f) ship.TryFlip();
+        else if (ship.HasBlink && ahead > 0.96f && dist > 110f && dist < 400f) ship.TryBlink();
+
+        // Just took a hit: jink off the line for a moment instead of trading.
+        if (jinkT <= 0f && Time.time - ship.LastHitTime < 0.2f)
+        {
+            jinkT = 0.5f + 0.4f * Mathf.Clamp01(skill - 0.5f);
+            jinkSign = Random.value < 0.5f ? -1f : 1f;
+        }
+        Vector3 steerAt = aim;
+        float roll = 0f;
+        if (jinkT > 0f)
+        {
+            jinkT -= dt;
+            steerAt += (transform.right * jinkSign + transform.up * 0.5f) * Mathf.Min(dist, 40f) * 0.4f;
+            roll = jinkSign;
+        }
+
+        Steer(steerAt, PreferredRange, 10f, false, roll);
+        ship.Boost = dist > 120f;
+        TryShoot(aim, myPos, dist, FireRange, FireCone);
+    }
+
+    void TryShoot(Vector3 aim, Vector3 myPos, float dist, float range, float cone)
+    {
+        if (dist < range && Vector3.Angle(transform.forward, aim - myPos) < cone)
+            ship.TryFire();
+    }
+
+    // Torque toward a world point. hardBurn = full throttle and boost whatever
+    // the heading (a break-off must keep its speed through the turn).
+    void Steer(Vector3 worldAim, float thrustBeyond, float brakeWithin, bool hardBurn, float roll)
+    {
+        float skill = GameSettings.npcSkill;
+        // Hills and rooftops: low and close to one, aim over it first.
+        var world = GameManager.Instance != null ? GameManager.Instance.Surface : null;
+        if (world != null)
+        {
+            Vector3 pos = transform.position;
+            Vector3 ahead = pos + (ship.Body.isKinematic ? transform.forward * 20f : ship.Body.velocity * 1.5f);
+            float floor = world.Center.y + Mathf.Max(world.FloorAt(pos), world.FloorAt(ahead)) + 18f;
+            if (Mathf.Min(pos.y, ahead.y) < floor) worldAim.y = Mathf.Max(worldAim.y, floor + 25f);
+        }
         Vector3 local = transform.InverseTransformPoint(worldAim);
         float dist = local.magnitude;
         Vector3 dir = local / Mathf.Max(dist, 0.01f);
 
-        // Torque toward the aim point; damp roll so NPCs stay level-ish.
+        // Damp roll so NPCs stay level-ish, unless a jink is rolling them.
         ship.TorqueInput = new Vector3(
             Mathf.Clamp(-dir.y * 2.5f * skill, -1f, 1f),
             Mathf.Clamp( dir.x * 2.5f * skill, -1f, 1f),
-            Mathf.Clamp(-ship.Body.angularVelocity.z * 0.4f, -1f, 1f));
+            Mathf.Abs(roll) > 0.01f ? roll
+                : Mathf.Clamp(-ship.Body.angularVelocity.z * 0.4f, -1f, 1f));
 
         bool facing = dir.z > 0.6f;
-        float wantRange = hostile ? PreferredRange : 14f;
-        ship.ThrustInput = facing && dist > wantRange ? Mathf.Clamp01(0.4f + 0.6f * skill) : 0f;
-        ship.Brake = dist < wantRange * 0.5f;
-        ship.Boost = hostile && dist > 120f;
-
-        if (hostile && dist < FireRange && Vector3.Angle(Vector3.forward, dir) < FireCone)
-            ship.TryFire();
+        ship.ThrustInput = hardBurn ? 1f
+            : facing && dist > thrustBeyond ? Mathf.Clamp01(0.4f + 0.6f * skill) : 0f;
+        // Down on the ground: throttle up so the repulsors lift it clear
+        // (Ship.LiftAt), or it lies there unable to turn.
+        if (world != null && ship.GroundGap() < 5f)
+            ship.ThrustInput = Mathf.Max(ship.ThrustInput, 0.4f);
+        ship.Brake = !hardBurn && dist < brakeWithin;
+        ship.Boost = hardBurn;
     }
 }

@@ -28,10 +28,11 @@ public class Ship : MonoBehaviour
     [HideInInspector] public bool    Turbo;        // hold to burn heat for raw speed
     [HideInInspector] public string  missionTag = ""; // set by Campaign; exempt from scene-swap despawn
     [HideInInspector] public int     scoreValue = 500; // bounty paid when destroyed
-    [HideInInspector] public bool    RemoteAvatar;     // crew ghost: presence only, no damage
     [HideInInspector] public bool    Invulnerable;     // story cast: sparks, never breaks, never a target
-    [HideInInspector] public int     NetId;            // host-assigned NPC id for co-op sync (0 = not an NPC)
-    [HideInInspector] public int     LastHitBy = -1;   // player id whose bolt last landed (kill credit)
+    [HideInInspector] public float   PlayerHitTime = -99f; // when the local player's bolt last landed (streaks)
+
+    public float LastHitTime { get; private set; } = -99f; // any hit: the AI jinks off it
+    public float BoltSpeed { get; private set; } = 90f;    // fastest weapon aboard, for lead math
 
     public ShipBlueprint Blueprint => bp;              // the LIVE hull, blocks lost and all
 
@@ -285,6 +286,13 @@ public class Ship : MonoBehaviour
 
         // Shooting the projector off drops the bubble; the pool just shrinks
         // to fit if you still have some.
+        float bolt = 0f;
+        foreach (var g in guns) bolt = Mathf.Max(bolt, ShipBlueprint.BoltSpeedOf(GunDef(g)));
+        if (bolt <= 0f)
+            foreach (var c in cannons)
+                bolt = Mathf.Max(bolt, ShipBlueprint.CannonSpeed(new BlockDef(BlockType.Cannon, (int)c.power)));
+        BoltSpeed = bolt > 0f ? bolt : 90f;
+
         ShieldMax = shieldMax;
         shield = Mathf.Min(shield, ShieldMax);
         reactorBonus = Mathf.Min(1f, bonus);
@@ -344,6 +352,7 @@ public class Ship : MonoBehaviour
 
             float input = ThrustInput < 0f ? ThrustInput * 0.5f : ThrustInput;
             float scale = (Boost ? BoostMult : 1f) * ThrustPerBlock * (1f + reactorBonus);
+            if (NoseIn(input)) scale *= 0.1f; // don't let the engines hold us there
             foreach (var t in thrusters)
                 Body.AddForceAtPosition(transform.forward * input * scale * t.power,
                                         transform.TransformPoint(t.pos));
@@ -364,7 +373,89 @@ public class Ship : MonoBehaviour
         Body.AddRelativeTorque(torque);
 
         // Cloud-layer gravity — mass cancels out, weak engines don't.
-        Body.AddForce(GravityField.Sample(transform.position), ForceMode.Acceleration);
+        Vector3 pull = GravityField.Sample(transform.position);
+        Body.AddForce(pull, ForceMode.Acceleration);
+        float lift = LiftAt(pull);
+        if (lift > 0f)
+        {
+            Body.AddForce(Vector3.up * lift, ForceMode.Acceleration);
+            if (Touching) PushOff();
+        }
+    }
+
+    // Repulsors for take-off. Every engine points aft and the RCS can't turn a
+    // hull that is lying on its belly, so a ship that settled on the ground
+    // used to be stuck there (worst on Umbra Vash, at twice the gravity).
+    // Throttle up near the ground and it rises a few metres, free to turn;
+    // throttle off and it settles again, so landing is unchanged.
+    const float LiftHeight = 9f;
+
+    // Metres down to whatever is really underneath: dirt, street or rooftop.
+    // SurfaceWorld.FloorAt can't answer this one, because over a town it means
+    // "above every roof" even when you are down between the buildings.
+    public float GroundGap()
+    {
+        var world = GameManager.Instance != null ? GameManager.Instance.Surface : null;
+        if (world == null) return float.MaxValue;
+        Vector3 pos = transform.position;
+        float y = pos.y - world.Center.y;
+        if (y - world.FloorAt(pos) > LiftHeight && !Touching) return float.MaxValue;
+        float gap = y - world.HeightAt(pos);
+        RaycastHit hit; // starts inside our own hull, so it never hits us
+        if (Physics.Raycast(pos, Vector3.down, out hit, LiftHeight)) gap = Mathf.Min(gap, hit.distance);
+        if (Touching) gap = Mathf.Min(gap, 1.5f);
+        return gap;
+    }
+
+    // Resting on scenery. A hull hung up on a mast or a roof edge has nothing
+    // under its middle for the ray to find, but it is just as stuck.
+    float touchTime = -1f;
+    Vector3 touchNormal = Vector3.up; // out of the scenery, toward us
+
+    bool Touching => Time.time - touchTime < 0.1f;
+
+    void OnCollisionStay(Collision col)
+    {
+        if (col.collider.attachedRigidbody != null) return;
+        // Dirt under us and a wall ahead both count: blend this step's contacts.
+        Vector3 n = col.GetContact(0).normal;
+        touchNormal = Touching ? (touchNormal + n).normalized : n;
+        touchTime = Time.time;
+    }
+
+    // Throttled up with the thrust driving into what we are resting on.
+    bool NoseIn(float input)
+    {
+        return Touching && !TurboActive && GameManager.Instance != null && GameManager.Instance.Surface != null
+            && Vector3.Dot(transform.forward * Mathf.Sign(input), touchNormal) < -0.15f;
+    }
+
+    // Standing on its nose or parked against a wall, a hull needs more than
+    // lift: ease it off the surface and bring the nose up and round.
+    void PushOff()
+    {
+        Vector3 away = Vector3.ProjectOnPlane(touchNormal, Vector3.up);
+        Body.AddForce(away * 12f, ForceMode.Acceleration);
+
+        Vector3 flat = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        if (flat.magnitude < 0.3f) // vertical: roll over onto the belly or back
+            flat = Vector3.ProjectOnPlane(transform.up, Vector3.up) * -Mathf.Sign(transform.forward.y);
+        if (away.magnitude > 0.3f) flat = flat.normalized + away.normalized * 0.8f;
+        Vector3 want = (flat.normalized + Vector3.up * 0.35f).normalized;
+        Body.AddTorque(Vector3.Cross(transform.forward, want) * 8f - Body.angularVelocity * 1.5f,
+                       ForceMode.Acceleration);
+    }
+
+    // Upward acceleration the repulsors give right now.
+    public float LiftAt(Vector3 pull)
+    {
+        if (thrusters.Count == 0 || pull.y > -0.01f) return 0f;
+        if (Mathf.Abs(ThrustInput) < 0.05f && !TurboActive) return 0f;
+        float h = GroundGap();
+        if (h > LiftHeight) return 0f;
+        float k = Mathf.Clamp01((LiftHeight - h) / 4f);
+        float rise = Mathf.Clamp((5f - Body.velocity.y) * 2f, -4f, 12f);
+        return Mathf.Max(0f, k * (-pull.y + rise));
     }
 
     // Crash physics: hard impacts smash blocks off; gentle contact (landing,
@@ -506,8 +597,6 @@ public class Ship : MonoBehaviour
                  damage > 1 ? 0.6f : faction == Faction.Player ? 1f : 0.9f);
         Vector3 vel = transform.forward * speed + Body.velocity;
         Bullet.Spawn(muzzle, vel, faction, hullCol, damage, scale);
-        if (NetLink.Instance != null && NetLink.Instance.Active)
-            NetLink.Instance.ReportFire(this, muzzle, vel, damage);
     }
 
     // ── Mk III abilities ─────────────────────────────────────────────────────
@@ -571,7 +660,9 @@ public class Ship : MonoBehaviour
         FX.Flash(from, c, 5f, 0.3f);
         FX.Flash(to, c, 5f, 0.3f);
         FX.Impact(from, c);
-        SFX.Ui(SFX.Id.Warp, 0.7f, 1.5f);
+        // Your own blink is a cockpit sound; anyone else's happens out there.
+        if (faction == Faction.Player) SFX.Ui(SFX.Id.Warp, 0.7f, 1.5f);
+        else SFX.Play(SFX.Id.Warp, to, 0.6f, 1.5f);
         if (faction == Faction.Player && GameManager.Instance != null)
             GameManager.Instance.SnapCameraToShip();
         return true;
@@ -588,9 +679,45 @@ public class Ship : MonoBehaviour
         flipT = FlipCooldown;
 
         foreach (var j in rcsJets) if (j != null) j.Emit(24);
-        SFX.Ui(SFX.Id.Clank, 0.7f, 1.6f);
+        if (faction == Faction.Player) SFX.Ui(SFX.Id.Clank, 0.7f, 1.6f);
+        else SFX.Play(SFX.Id.Clank, transform.position, 0.6f, 1.6f);
         if (faction == Faction.Player && GameManager.Instance != null)
             GameManager.Instance.SnapCameraToShip();
+        return true;
+    }
+
+    // Field repair (salvage pickups): bolt one lost block of the original
+    // design back on. With no engines left an engine goes first — that is
+    // the rescue the "never die, only stranded" rule always promised — and
+    // otherwise the missing cell nearest the core. Only cells that touch
+    // surviving hull can go back, so a wreck regrows outward from what's left.
+    public bool TryRepair(ShipBlueprint design)
+    {
+        if (design == null || bp == null || Body == null) return false;
+        bool found = false;
+        Vector3Int best = Vector3Int.zero;
+        BlockDef bestDef = default(BlockDef);
+        float bestScore = float.MaxValue;
+        bool needEngine = thrusters.Count == 0;
+        foreach (var kv in design.Blocks)
+        {
+            if (kv.Value.type == BlockType.Core) continue;
+            if (bp.Blocks.ContainsKey(kv.Key) || !bp.Touches(kv.Key)) continue;
+            float score = ((Vector3)kv.Key).sqrMagnitude;
+            if (needEngine && kv.Value.type == BlockType.Thruster) score -= 100000f;
+            if (score < bestScore) { bestScore = score; best = kv.Key; bestDef = kv.Value; found = true; }
+        }
+        if (!found || !bp.AddRaw(best, bestDef)) return false;
+
+        CreateBlockObj(best, bestDef);
+        hp[best] = ShipBlueprint.HpOf(bestDef);
+        RebuildPhysics();
+        lastBurn = lastTurn = -1f;          // the new flame/jets need their rates written
+        if (ArmorMode) RefreshArmorGlow();
+
+        Vector3 at = transform.TransformPoint((Vector3)best);
+        FX.Flash(at, FX.Accent(faction), 3f, 0.3f);
+        FX.Impact(at, Color.Lerp(FX.Accent(faction), Color.white, 0.5f));
         return true;
     }
 
@@ -622,17 +749,39 @@ public class Ship : MonoBehaviour
 
     // Damages the block closest to the world-space hit point. Armor soaks
     // several hits; the Core shrugs everything off (the hard rule: no death).
+    // Which block a hit at this local point lands on.
+    Vector3Int StruckCell(Vector3 local)
+    {
+        Vector3Int nearest = Vector3Int.zero;
+        float best = float.MaxValue;
+        bool shielded = ArmorMode && HasArmor();
+        // Only the player's core shrugs hits off. On anyone else the shot
+        // carries through to the nearest breakable block: a hull with its
+        // engines behind its core could otherwise soak head-on fire forever,
+        // and a Kill objective would never finish.
+        bool coreHolds = faction == Faction.Player || bp.Blocks.Count < 2;
+        foreach (var kv in bp.Blocks)
+        {
+            if (shielded && kv.Value.type != BlockType.Armor) continue; // plating soaks it
+            if (!coreHolds && kv.Key == Vector3Int.zero) continue;
+            float d = (local - (Vector3)kv.Key).sqrMagnitude;
+            if (d < best) { best = d; nearest = kv.Key; }
+        }
+        return nearest;
+    }
+
     public void TakeHit(Vector3 worldPoint) { TakeHit(worldPoint, 1); }
 
     public void TakeHit(Vector3 worldPoint, int hits)
     {
         if (hits < 1) hits = 1;
         if (bp == null || Body == null) return;
-        if (RemoteAvatar || Invulnerable) // crew ghosts and the story cast spark but never break
+        if (Invulnerable) // the story cast sparks but never breaks
         {
             FX.Impact(worldPoint, FX.Accent(faction));
             return;
         }
+        LastHitTime = Time.time;
 
         // The bubble soaks first. It flares where it was struck, the hull
         // behind it stays clean, and the recharge clock restarts.
@@ -654,15 +803,7 @@ public class Ship : MonoBehaviour
         }
 
         Vector3 local = transform.InverseTransformPoint(worldPoint);
-        Vector3Int nearest = Vector3Int.zero;
-        float best = float.MaxValue;
-        bool shielded = ArmorMode && HasArmor();
-        foreach (var kv in bp.Blocks)
-        {
-            if (shielded && kv.Value.type != BlockType.Armor) continue; // plating soaks it
-            float d = (local - (Vector3)kv.Key).sqrMagnitude;
-            if (d < best) { best = d; nearest = kv.Key; }
-        }
+        Vector3Int nearest = StruckCell(local);
 
         if (nearest == Vector3Int.zero)
         {

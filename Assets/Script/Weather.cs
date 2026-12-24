@@ -17,6 +17,20 @@ public class Weather : MonoBehaviour
     ParticleSystem dust, clouds, snow, embers, aurora;
     float lightningT = 6f;
 
+    // The colour of the inside of a world's clouds: the entry whiteout.
+    public static Color CloudColor(WeatherKind k)
+    {
+        switch (k)
+        {
+            case WeatherKind.Dust:   return new Color(0.72f, 0.56f, 0.35f);
+            case WeatherKind.Snow:   return new Color(0.85f, 0.9f, 0.96f);
+            case WeatherKind.Ember:  return new Color(0.26f, 0.13f, 0.09f);
+            case WeatherKind.Aurora: return new Color(0.5f, 0.84f, 0.77f);
+            case WeatherKind.Quiet:  return new Color(0.02f, 0.02f, 0.025f);
+            default:                 return new Color(0.86f, 0.89f, 0.93f);
+        }
+    }
+
     void Update()
     {
         var gm = GameManager.Instance;
@@ -58,7 +72,9 @@ public class Weather : MonoBehaviour
     void Apply(WeatherKind kind, float k, Vector3 down, Vector3 pos)
     {
         Color skyTarget = SpaceBg;
-        RenderSettings.fog = kind != WeatherKind.None && k > 0.01f;
+        // From the map's altitude fog would just paint over the world.
+        bool map = GameManager.Instance != null && GameManager.Instance.MapOpen;
+        RenderSettings.fog = kind != WeatherKind.None && k > 0.01f && !map;
         if (RenderSettings.fog)
         {
             RenderSettings.fogMode = FogMode.Exponential;
@@ -66,27 +82,27 @@ public class Weather : MonoBehaviour
             {
                 case WeatherKind.Dust:
                     RenderSettings.fogColor = new Color(0.6f, 0.46f, 0.28f);
-                    RenderSettings.fogDensity = 0.0008f + k * 0.0045f;
+                    RenderSettings.fogDensity = 0.0006f + k * 0.0016f;
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.42f, 0.3f, 0.15f), k);
                     break;
                 case WeatherKind.Cloud:
                     RenderSettings.fogColor = new Color(0.75f, 0.78f, 0.82f);
-                    RenderSettings.fogDensity = 0.0005f + k * 0.0035f;
+                    RenderSettings.fogDensity = 0.0005f + k * 0.0011f;
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.45f, 0.5f, 0.58f), k);
                     break;
                 case WeatherKind.Snow:
                     RenderSettings.fogColor = new Color(0.7f, 0.78f, 0.88f);
-                    RenderSettings.fogDensity = 0.0006f + k * 0.004f;
+                    RenderSettings.fogDensity = 0.0005f + k * 0.0014f;
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.52f, 0.62f, 0.74f), k);
                     break;
                 case WeatherKind.Ember:
                     RenderSettings.fogColor = new Color(0.3f, 0.13f, 0.07f);
-                    RenderSettings.fogDensity = 0.0009f + k * 0.005f;
+                    RenderSettings.fogDensity = 0.0006f + k * 0.0017f;
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.24f, 0.08f, 0.04f), k);
                     break;
                 case WeatherKind.Aurora:
                     RenderSettings.fogColor = new Color(0.25f, 0.6f, 0.55f);
-                    RenderSettings.fogDensity = 0.0004f + k * 0.0022f; // clear-ish: you can see it sing
+                    RenderSettings.fogDensity = 0.0004f + k * 0.0007f; // clear-ish: you can see it sing
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.08f, 0.3f, 0.3f), k);
                     break;
                 case WeatherKind.Quiet:
@@ -102,6 +118,8 @@ public class Weather : MonoBehaviour
         var cam = Camera.main;
         if (cam != null)
             cam.backgroundColor = Color.Lerp(cam.backgroundColor, skyTarget, Time.deltaTime * 1.5f);
+
+        DrawSky(RenderSettings.fog, k, skyTarget);
 
         // Lightning deep inside Korrath's cloud banks.
         if (kind == WeatherKind.Cloud && k > 0.3f)
@@ -148,6 +166,80 @@ public class Weather : MonoBehaviour
             embers.transform.rotation = Quaternion.LookRotation(-down);
             Drive(embers, kind == WeatherKind.Ember ? k * 260f : 0f, pos + down * 50f);
         }
+    }
+
+    // ── Sky dome ─────────────────────────────────────────────────────────────
+    // Fog fades the ground to one colour; the sky has to BE that colour at the
+    // horizon or the world ends in a hard line. Haze at the bottom, open sky
+    // overhead, stars showing through until you're well down.
+
+    const int SkySegs = 24;
+    static readonly float[] SkyRows = { -90f, -12f, 0f, 4f, 9f, 17f, 30f, 50f, 90f };
+    Transform dome;
+    Mesh domeMesh;
+    Color[] domeCols;
+    Color lastHaze, lastSky;
+
+    void DrawSky(bool on, float k, Color sky)
+    {
+        if (dome == null)
+        {
+            if (!on) return;
+            BuildDome();
+        }
+        if (dome.gameObject.activeSelf != on) dome.gameObject.SetActive(on);
+        if (!on) return;
+
+        Color haze = RenderSettings.fogColor;
+        haze.a = Mathf.Clamp01(k * 6f);
+        sky.a = Mathf.Clamp01(k * 1.3f);
+        if (Near(haze, lastHaze) && Near(sky, lastSky)) return;
+        lastHaze = haze; lastSky = sky;
+        for (int j = 0; j < SkyRows.Length; j++)
+        {
+            Color c = Color.Lerp(haze, sky, Mathf.Pow(Mathf.Clamp01(SkyRows[j] / 50f), 0.6f));
+            for (int i = 0; i <= SkySegs; i++) domeCols[j * (SkySegs + 1) + i] = c;
+        }
+        domeMesh.colors = domeCols;
+    }
+
+    static bool Near(Color a, Color b)
+        => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) + Mathf.Abs(a.a - b.a) < 0.01f;
+
+    void BuildDome()
+    {
+        int w = SkySegs + 1;
+        var v = new Vector3[w * SkyRows.Length];
+        domeCols = new Color[v.Length];
+        for (int j = 0; j < SkyRows.Length; j++)
+            for (int i = 0; i < w; i++)
+                v[j * w + i] = Quaternion.Euler(-SkyRows[j], i * 360f / SkySegs, 0f) * Vector3.forward * 30000f;
+        var t = new int[SkySegs * (SkyRows.Length - 1) * 6];
+        int n = 0;
+        for (int j = 0; j < SkyRows.Length - 1; j++)
+            for (int i = 0; i < SkySegs; i++)
+            {
+                int a = j * w + i;
+                t[n++] = a; t[n++] = a + w; t[n++] = a + 1;
+                t[n++] = a + 1; t[n++] = a + w; t[n++] = a + w + 1;
+            }
+        domeMesh = new Mesh { name = "Sky", vertices = v, triangles = t };
+        domeMesh.RecalculateBounds();
+        var go = new GameObject("Sky");
+        go.AddComponent<MeshFilter>().sharedMesh = domeMesh;
+        var r = go.AddComponent<MeshRenderer>();
+        // Unlit, vertex-coloured, two-sided, no fog, no depth write.
+        r.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+        r.sortingOrder = -10; // over the stars, under every other particle
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        dome = go.transform;
+    }
+
+    void LateUpdate()
+    {
+        var cam = Camera.main;
+        if (dome != null && cam != null) dome.position = cam.transform.position;
     }
 
     static void Drive(ParticleSystem ps, float rate, Vector3 pos)

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="icon" href="data:,">
+<title>Starship Craft</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #04070F; overflow: hidden; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #C9E4EC; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+  #cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 22px; padding: 24px; text-align: center;
+    background: radial-gradient(ellipse at 50% 40%, #0D1728, #04070F 70%); transition: opacity .6s; }
+  #cover.done { opacity: 0; pointer-events: none; }
+  h1 { margin: 0; font-size: clamp(28px, 6vw, 56px); letter-spacing: .12em; color: #73F2FF; }
+  #bar { width: min(420px, 80vw); height: 6px; background: #1B3242; }
+  #fill { width: 0; height: 100%; background: #73F2FF; transition: width .2s; }
+  p { margin: 0; line-height: 1.6; max-width: 46ch; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="-1"></canvas>
+<div id="cover">
+  <h1>STARSHIP CRAFT</h1>
+  <div id="bar"><div id="fill"></div></div>
+  <p id="note" role="status">Loading</p>
+</div>
+<script src="Build/webgl.loader.js"></script>
+<script>
+(function () {
+  var canvas = document.getElementById("game"), cover = document.getElementById("cover");
+  var note = document.getElementById("note");
+  function fail(why) { cover.className = ""; note.textContent = why; }
+
+  if (typeof createUnityInstance === "undefined") { fail("The game files didn't download. Check your connection and reload."); return; }
+  if (!window.WebAssembly || !document.createElement("canvas").getContext("webgl2")) {
+    fail("This browser can't run the game: it needs WebGL 2. Try a current Chrome, Edge, Firefox or Safari, with hardware acceleration on.");
+    return;
+  }
+
+  // The right button is the charged shot; don't open a menu over it.
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+  // Called by the game on its first frame, a moment after loading ends.
+  window.onGameReady = function () { window.gameReady = true; cover.className = "done"; canvas.focus(); };
+
+  createUnityInstance(canvas, {
+    dataUrl: "Build/webgl.data.unityweb",
+    frameworkUrl: "Build/webgl.framework.js.unityweb",
+    codeUrl: "Build/webgl.wasm.unityweb",
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: "RueyDay",
+    productName: "Starship Craft",
+    productVersion: "0.9.0",
+    // Full retina is four times the pixels of a normal screen; 1.5 looks as clean.
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+    showBanner: function (msg, type) { if (type === "error") fail(msg); }
+  }, function (p) {
+    document.getElementById("fill").style.width = Math.round(p * 100) + "%";
+    if (p >= 0.9) note.textContent = "Building the system";
+  }).then(function (game) {
+    window.game = game;
+  })["catch"](function (e) { fail("The game couldn't start: " + e); });
+})();
+</script>
+</body>
+</html>

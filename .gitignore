@@ -66,3 +66,6 @@ crashlytics-build.properties
 
 # Local agent notes (not for the repo)
 CLAUDE.md
+
+# The playable website build is the one build we do ship
+!/docs/play/Build/

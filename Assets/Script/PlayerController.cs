@@ -9,7 +9,31 @@ public class PlayerController : MonoBehaviour
 {
     Ship ship;
 
-    void Awake() => ship = GetComponent<Ship>();
+    // A parked ship is off limits until its pilot first throttles up or fires:
+    // hostiles used to ram newcomers on the deck while they read the controls.
+    // Capped, so sitting still can't win a mission.
+    const float ParkedGrace = 30f;
+    float parked = ParkedGrace;
+
+    void Awake()
+    {
+        ship = GetComponent<Ship>();
+        ship.Invulnerable = true;
+    }
+
+    void LateUpdate()
+    {
+        if (parked <= 0f) return;
+        bool flown = Mathf.Abs(ship.ThrustInput) > 0.05f || ship.Turbo;
+        parked = flown ? 0f : parked - Time.deltaTime;
+        if (parked <= 0f) ship.Invulnerable = false;
+    }
+
+    void Fire()
+    {
+        parked = Mathf.Min(parked, 0.001f); // LateUpdate ends the grace
+        ship.TryFire();
+    }
 
     void Update()
     {
@@ -36,7 +60,7 @@ public class PlayerController : MonoBehaviour
             if (TouchControls.BlinkTap) { TouchControls.BlinkTap = false; ship.TryBlink(); }
             if (TouchControls.FlipTap) { TouchControls.FlipTap = false; ship.TryFlip(); }
             ship.SetChargeHeld(TouchControls.ChargeHeld);
-            if (TouchControls.FireHeld && !TouchControls.ChargeHeld) ship.TryFire();
+            if (TouchControls.FireHeld && !TouchControls.ChargeHeld) Fire();
             return;
         }
 
@@ -45,7 +69,7 @@ public class PlayerController : MonoBehaviour
         ship.Brake = Input.GetKey(KeyCode.X);
         ship.Turbo = Input.GetKey(KeyCode.T);
 
-        float sens = GameSettings.mouseSens;
+        float sens = GameSettings.mouseSens * Web.MouseScale;
         float sign = GameSettings.invertY ? 1f : -1f;
         float pitch = Mathf.Clamp(Input.GetAxis("Mouse Y") * sens * sign, -1f, 1f);
         float yaw   = Mathf.Clamp(Input.GetAxis("Mouse X") * sens
@@ -66,6 +90,6 @@ public class PlayerController : MonoBehaviour
         ship.SetChargeHeld(charging);
 
         if (!charging && (Input.GetKey(KeyCode.Space) || Input.GetMouseButton(0)))
-            ship.TryFire();
+            Fire();
     }
 }

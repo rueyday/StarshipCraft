@@ -2,9 +2,8 @@ using System.Text;
 using UnityEngine;
 
 // Blueprint ↔ "ship code": a compact shareable string ("SC1:x.y.z.type.mk;…").
-// Used for clipboard sharing (C/V in the shipyard), saving your design between
-// sessions, and announcing your ship to the crew over the network — the same
-// serialization everywhere, so multiplayer never needs a second format.
+// Used for clipboard sharing (C/V in the shipyard) and for saving your design
+// between sessions.
 public static class NetCodec
 {
     public const string Prefix = "SC1:";

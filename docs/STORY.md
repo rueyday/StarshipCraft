@@ -1151,7 +1151,7 @@ clears them with everything else.
 
 ### Authoring invariants (enforced by the headless validator)
 The campaign tables are checked by a validator that runs in seconds without
-Unity. It exists because three real bugs shipped past a reading of the script:
+Unity: `Tools/headless/run.sh` (the rules live in `Tools/headless/Validate.cs`). It exists because three real bugs shipped past a reading of the script:
 1. **Every objective needs a completion condition that can't already be true.**
    The player launches *at* the carrier, so a mission opening with "fly to the
    carrier" completes before they touch the stick (this is what VI-7 did), and

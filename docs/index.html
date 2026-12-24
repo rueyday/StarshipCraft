@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Starship Craft — build a block ship with real physics, fly a 42-mission story with a cast you can talk to, or take a crew online over Steam. Fully procedural Unity game.">
+<meta name="description" content="Starship Craft — build a block ship with real physics, fly a 42-mission story with a cast you can talk to, and dive onto worlds with cities under the storms. Fully procedural Unity game.">
 <title>Starship Craft</title>
 <style>
   :root {
@@ -70,11 +70,8 @@
     display: grid; place-items: end start;
   }
   .shot .cap { font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text); padding: 10px 12px; background: linear-gradient(180deg, transparent, rgba(4,7,15,0.85)); width: 100%; }
-  .shot.s1 { background: radial-gradient(circle at 70% 40%, #7A6A50 0 9%, transparent 10%), radial-gradient(ellipse at center, #0B1626 0%, #050A14 80%); }
-  .shot.s2 { background: linear-gradient(180deg, #0B1A2A, #5E4A2A 70%, #2E1F08); }
-  .shot.s3 { background: radial-gradient(circle at 30% 50%, rgba(255,90,78,0.5) 0 4px, transparent 5px), radial-gradient(circle at 62% 46%, rgba(115,242,255,0.6) 0 3px, transparent 4px), radial-gradient(ellipse at center, #0B1626 0%, #050A14 80%); }
-  .shot.s4 { background: linear-gradient(180deg, #06131A, #0E3A36 60%, #061A1C); }
-  .shot .glow { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(115,242,255,0.04) 0 1px, transparent 1px 36px); }
+  .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .shot .cap { position: relative; }
 
   /* ── Requirements ── */
   .req { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
@@ -95,9 +92,14 @@
   /* ── Press kit ── */
   .press dl { display: grid; grid-template-columns: 150px 1fr; gap: 8px 16px; font-size: 14.5px; }
   .press dt { color: var(--muted); font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
-  .press dd { color: var(--text); }
+  .press dd { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
   .press .bullets { margin: 14px 0 0 20px; color: var(--muted); font-size: 14.5px; }
   .press .bullets li { margin-bottom: 5px; }
+  @media (max-width: 700px) {
+    .press dl { grid-template-columns: 1fr; gap: 2px; }
+    .press dd { margin-bottom: 10px; }
+    section { scroll-margin-top: 90px; } /* the menu wraps to three rows */
+  }
   .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
   footer .legal { width: 100%; color: var(--muted); font-size: 11px; margin-top: 8px; }
 
@@ -234,25 +236,15 @@
   .worlds-note b { color: var(--cyan); font-weight: 600; }
 
   /* ── Demo ── */
-  .demo-frame {
-    aspect-ratio: 16 / 9;
-    display: grid; place-items: center;
-    background:
-      repeating-linear-gradient(0deg, rgba(115,242,255,0.045) 0 1px, transparent 1px 44px),
-      repeating-linear-gradient(90deg, rgba(115,242,255,0.045) 0 1px, transparent 1px 44px),
-      radial-gradient(ellipse at center, #0B1626 0%, #050A14 75%);
-    border: 1px solid var(--line);
-  }
-  .demo-frame .msg { text-align: center; font-family: var(--mono); }
-  .demo-frame .msg .big {
-    font-size: clamp(16px, 2.6vw, 24px);
-    letter-spacing: 0.28em; text-transform: uppercase; color: var(--cyan);
-  }
-  .demo-frame .msg .big::after {
-    content: "▌"; animation: blink 1.1s steps(1) infinite; margin-left: 4px;
-  }
-  @keyframes blink { 50% { opacity: 0; } }
-  .demo-frame .msg .small { font-size: 12px; color: var(--muted); margin-top: 12px; letter-spacing: 0.1em; }
+  .play-frame { position: relative; aspect-ratio: 16 / 9; min-height: 340px; width: 100%; border: 1px solid var(--line-hot); background: #04070F; overflow: hidden; }
+  .play-frame img, .play-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  .play-frame img { object-fit: cover; opacity: 0.55; }
+  .play-frame .start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 20px; text-align: center; }
+  .play-frame .btn { font-size: 18px; padding: 18px 40px; background: rgba(4,7,15,0.82); cursor: pointer; }
+  .play-frame .btn:hover, .play-frame .btn:focus-visible { background: var(--cyan); }
+  .play-frame .start p { font-size: 14px; color: var(--text); text-shadow: 0 1px 6px #000; }
+  .play-note { margin-top: 12px; font-size: 14.5px; color: var(--muted); }
+  .play-note a { color: var(--cyan); }
 
   .controls { margin-top: 22px; overflow-x: auto; }
   .controls table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 13px; }
@@ -344,12 +336,7 @@
   .parts td:first-child { color: var(--text); white-space: nowrap; }
   .parts td .lv { color: var(--gold); }
 
-  /* ── Co-op ── */
-  .coop { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
-  .coop h3 { font-size: 16px; letter-spacing: 0.1em; text-transform: uppercase; color: #EAF9FD; margin-bottom: 8px; }
-  .coop h3 .k { color: var(--green); font-family: var(--mono); margin-right: 8px; }
-  .coop p { font-size: 14.5px; color: var(--muted); }
-  .coop p b { color: var(--text); font-weight: 600; }
+  /* ── Late worlds ── */
   .lumen .globe { background: radial-gradient(circle at 32% 30%, #9FFFD6, #2E7A6E 55%, #0B2A2C 100%); box-shadow: 0 0 26px rgba(89,255,140,0.3); }
   .lumen .wtag { color: var(--green); }
   .umbra .globe { background: radial-gradient(circle at 32% 30%, #3A3A42, #1C1C22 55%, #050507 100%); box-shadow: none; border: 1px solid #2A2A33; }
@@ -369,10 +356,10 @@
 <nav class="top" aria-label="Site">
   <div class="wrap">
     <a class="brand" href="#top">Starship <span>Craft</span></a>
+    <a class="link" href="#play">Play</a>
     <a class="link" href="#modes">Modes</a>
     <a class="link" href="#features">Shipyard</a>
     <a class="link" href="#story">Story</a>
-    <a class="link" href="#coop">Co-op</a>
     <a class="link" href="#worlds">Worlds</a>
     <a class="link" href="#media">Media</a>
     <a class="link" href="#download">Download</a>
@@ -386,16 +373,15 @@
   <!-- ═══ HERO ═══ -->
   <header class="hero">
     <div class="wrap">
-      <div class="sig">A fully procedural space game · zero art assets · one continuous system · story · co-op</div>
+      <div class="sig">A fully procedural space game · zero art assets · one continuous system · single player</div>
       <h1>Starship<br><span class="craft">Craft</span></h1>
       <p class="tag">Bolt a ship together block by block — then live with the physics you built.
-      Fly a six-act war with a cast you can talk to, or take a crew online over Steam.
+      Fly a six-act war with a cast you can talk to, then dive on worlds with cities under the storms.
       Every thruster pushes from where you mounted it. Every world you dive into is a different storm.</p>
       <p class="sub">You never die out here. But you can be stranded, and the wreck you limp home in is the one you designed.</p>
       <div class="cta-row">
+        <a class="btn gold" href="#play">Play in browser</a>
         <a class="btn" href="#story">The story</a>
-        <a class="btn gold" href="#download">Get the game</a>
-        <a class="btn" style="border-color: var(--green); color: var(--green); background: rgba(89,255,140,0.05);" href="#coop">Co-op</a>
         <a class="btn" style="border-color: var(--line-hot); color: var(--muted); background: none;" href="https://github.com/rueyday/StarshipCraft">Source on GitHub</a>
       </div>
       <div class="factions">
@@ -407,13 +393,31 @@
     </div>
   </header>
 
+  <!-- ═══ PLAY ═══ -->
+  <section class="section" id="play">
+    <div class="wrap">
+      <div class="eyebrow">Launch bay</div>
+      <h2>Play it here</h2>
+      <p class="lead">The whole game, story and free flight, running in your browser. Nothing to install.</p>
+      <div class="play-frame" id="play-frame">
+        <img src="media/dogfight.jpg" alt="">
+        <div class="start">
+          <button class="btn" type="button" id="play-btn">Play now</button>
+          <p>About 6 MB to download. Best with a keyboard and mouse.</p>
+        </div>
+      </div>
+      <p class="play-note">Your progress is saved in this browser. Esc pauses and gives your mouse back.
+      Want more room? <a href="play/" target="_blank" rel="noopener">Open the game in its own tab</a>.</p>
+    </div>
+  </section>
+
   <!-- ═══ MODES ═══ -->
   <section class="section" id="modes">
     <div class="wrap">
       <div class="eyebrow">Sortie board</div>
-      <h2>Three ways to fly</h2>
-      <p class="lead">One pilot profile runs through all of them: what you earn in the sandbox
-      you fly in the story, and what you unlock in the story you take online.</p>
+      <h2>Two ways to fly</h2>
+      <p class="lead">One pilot profile runs through both: what you earn in the sandbox
+      you fly in the story, and the other way round.</p>
       <div class="modes">
         <div class="panel mode">
           <div class="tagline">Single player · ~22 hours</div>
@@ -428,13 +432,6 @@
           <p>The scored sandbox: hostiles, allies you can order about, splitting asteroids, and
           a board of generated Guild contracts in the shipyard that pay into your profile.</p>
           <ul><li>Difficulty sliders and Easy / Normal / Hard presets</li><li>Hostile hardware scales with your level</li><li>Hunts for capital hulls from level 6</li></ul>
-        </div>
-        <div class="panel mode">
-          <div class="tagline">2–4 players · Steam or LAN</div>
-          <h3>Co-op</h3>
-          <p>One player hosts, everyone shares the host's sky: the same hostiles, everyone's
-          real designs, every shot and every hit. Friends join from the Steam overlay or by IP.</p>
-          <ul><li>No servers, no port forwarding on Steam</li><li>Desktop, Deck, Android and iOS crews on LAN</li><li>Kill credit and pay for everyone</li></ul>
         </div>
       </div>
     </div>
@@ -466,12 +463,13 @@
           <h3><span class="k">03</span>You never die</h3>
           <p>The core is indestructible. Lose every engine and you're <b>stranded</b>, not dead —
           guns and RCS still answer, so hold the line as a drifting turret or respawn at the
-          carrier with your score intact. People find clever ways home.</p>
+          carrier with your score intact. Or fly through the <b>salvage</b> a kill leaves
+          behind: each pod bolts a lost block back on, engines first.</p>
         </div>
         <div class="panel feature">
           <h3><span class="k">04</span>One sky, many worlds</h3>
-          <p>Six planets and three deep asteroid fields hang in one continuous 35 km system —
-          no loading screens, no map select. Fly into a globe's cloud shell and you're
+          <p>Six planets and three deep asteroid fields hang in one continuous system —
+          no loading screens, no map select. Dive through a globe's clouds and you're
           <b>inside its weather</b>; climb back above the clouds and you're in clean zero-g again.</p>
         </div>
         <div class="panel feature">
@@ -496,9 +494,10 @@
         <div class="panel feature">
           <h3><span class="k">08</span>A sky that scales</h3>
           <p>Hostiles fly the hardware you've earned, pointed back at you: Mk I raiders
-          early, <b>shielded batches</b> mid-war, cannon-armed Mk III hulls late. Mission
-          cards quote a recommended <b>power</b> rating; the shipyard shows yours. A
-          warning, never a wall.</p>
+          early, <b>shielded batches</b> mid-war, cannon-armed Mk III hulls late. They fly
+          attack runs, lead their shots, jink when hit, and flip and blink with Mk III
+          hardware. Chain kills for a <b>streak</b> multiplier up to x5. Mission cards
+          quote a recommended <b>power</b> rating: a warning, never a wall.</p>
         </div>
       </div>
       <div class="panel parts">
@@ -542,7 +541,7 @@
           <h3><span class="k">TAB</span>A cast you can hail</h3>
           <p>Mab is on the deck, Bode and Vyrn on the <i>Ardent</i>, Ash at an array in Korrath's
           clouds, Orrin on his floor on Lumen Vash. From Act V, Nine flies a Legion hull on your
-          wing and follows you through cloud shells. Fly close and <b>Tab</b> to key the channel:
+          wing and follows you down through the clouds. Fly close and <b>Tab</b> to key the channel:
           each has things to say per act, once, and they volunteer lines when you lose a block,
           get stranded, drop into a world, or sit too still on a dead one.</p>
         </div>
@@ -573,52 +572,13 @@
     </div>
   </section>
 
-  <!-- ═══ CO-OP ═══ -->
-  <section class="section" id="coop">
-    <div class="wrap">
-      <div class="eyebrow">Crew</div>
-      <h2>Co-op over Steam or LAN</h2>
-      <p class="lead">One player hosts; their machine is the server. Up to four pilots share one
-      sky — the host's hostiles, everyone's designs, everyone's shots and damage. No servers to
-      rent, nothing to configure.</p>
-      <div class="coop">
-        <div class="panel">
-          <h3><span class="k">01</span>Steam — internet</h3>
-          <p>Host a friends-only or public lobby. Friends click <b>Join Game</b> on your profile,
-          accept an invite from the overlay, or pick you from <b>Find Public Games</b>. Traffic
-          rides Valve's relay network, so it works through home routers with no port forwarding.
-          Launch-from-invite works even when the game isn't running.</p>
-        </div>
-        <div class="panel">
-          <h3><span class="k">02</span>LAN — same network</h3>
-          <p>Type the host's IP and go. Desktop, Android and iOS crews can all join each other;
-          port 7777 is all it needs. The Steam Deck plays the Linux build.</p>
-        </div>
-        <div class="panel">
-          <h3><span class="k">03</span>What's shared</h3>
-          <p>Everyone sees everyone's <b>actual ship</b>, blocks lost and all. The host owns the
-          NPCs; crewmates in the host's zone see the same hostiles, shoot them and get paid for
-          their kills. Damage is applied by whoever owns the target, in that ship's own frame, so
-          hits land on the right block whatever the lag. "Never die, only stranded" holds per pilot.</p>
-        </div>
-        <div class="panel">
-          <h3><span class="k">04</span>Guild contracts</h3>
-          <p>The shipyard carries a board of three generated jobs — bounties, salvage, courier
-          drops to a ground station, patrols, hauler escorts, and from level 6 <b>hunts</b> for a
-          Foundry capital hull. Take one, launch, get paid; the slot re-rolls. Fly them solo or
-          with a crew on your wing.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <!-- ═══ WORLDS ═══ -->
   <section class="section" id="worlds">
     <div class="wrap">
       <div class="eyebrow">System chart</div>
       <h2>Six worlds, five storms, one silence</h2>
-      <p class="lead">Punch through a cloud shell and the game hands you a different scene:
-      flat ground, looping horizon, that world's weather owning the sky.</p>
+      <p class="lead">Nose down through the clouds and you break out over a different world:
+      rolling ground, a curved horizon, its own weather, and a city below you.</p>
       <div class="grid">
         <div class="panel world korrath">
           <div class="disc"><div class="globe"></div></div>
@@ -681,8 +641,8 @@
         </div>
       </div>
       <p class="worlds-note">Every surface <b>loops</b> — hold your heading for that world's lap
-      (four to nine kilometers) and you arrive exactly where you started. Flat maps that play
-      round: cheap to render, impossible to fall off. Between the worlds drift three
+      (four to nine kilometers) and you arrive exactly where you started. No edge, no seam,
+      impossible to fall off. Between the worlds drift three
       destructible asteroid fields — and in <b>the Graveyard</b>, a wrecked capital ship with
       its distress beacon still blinking.</p>
     </div>
@@ -692,21 +652,21 @@
   <section class="section" id="media">
     <div class="wrap">
       <div class="eyebrow">Media</div>
-      <h2>Trailer &amp; screenshots</h2>
+      <h2>Screenshots</h2>
       <p class="lead">Everything in the game is drawn by code at runtime, so the captures below
-      are taken from the engine itself as builds go out. The trailer frame doubles as the
-      single-player browser build once it's exported.</p>
-      <div class="demo-frame" role="img" aria-label="Reserved frame for the trailer and browser build">
-        <div class="msg">
-          <div class="big">Trailer — capturing</div>
-          <div class="small">browser build (single player) docks here · unity 2020.3 webgl</div>
-        </div>
-      </div>
-      <div class="shots" aria-label="Screenshot slots">
-        <div class="shot s1"><div class="glow"></div><div class="cap">Slot 01 · Korrath from the belt, carrier beacons below</div></div>
-        <div class="shot s2"><div class="glow"></div><div class="cap">Slot 02 · Titanhold's dust, the Foundry battery under its guard</div></div>
-        <div class="shot s3"><div class="glow"></div><div class="cap">Slot 03 · Four-pilot crew, shields flaring, Legion batch inbound</div></div>
-        <div class="shot s4"><div class="glow"></div><div class="cap">Slot 04 · The aurora on Lumen Vash, Orrin's floor</div></div>
+      are straight from the running game. Click one to see it full size.</p>
+      <div class="shots">
+        <a class="shot" href="media/titanhold-rings.jpg"><img src="media/titanhold-rings.jpg" alt="Titanhold and its ring" loading="lazy"><div class="cap">Titanhold and its ring</div></a>
+        <a class="shot" href="media/dogfight.jpg"><img src="media/dogfight.jpg" alt="Running down a raider over Korrath" loading="lazy"><div class="cap">Running down a raider over Korrath</div></a>
+        <a class="shot" href="media/carrier.jpg"><img src="media/carrier.jpg" alt="Coming in over the carrier" loading="lazy"><div class="cap">Coming in over the carrier</div></a>
+        <a class="shot" href="media/titanhold-city.jpg"><img src="media/titanhold-city.jpg" alt="Ninth Foundry, Titanhold" loading="lazy"><div class="cap">Ninth Foundry, Titanhold</div></a>
+        <a class="shot" href="media/vessa-city.jpg"><img src="media/vessa-city.jpg" alt="The capital on Vessa" loading="lazy"><div class="cap">The capital on Vessa</div></a>
+        <a class="shot" href="media/lumen-vash.jpg"><img src="media/lumen-vash.jpg" alt="Glowing shores on Lumen Vash" loading="lazy"><div class="cap">Glowing shores on Lumen Vash</div></a>
+        <a class="shot" href="media/korrath-city.jpg"><img src="media/korrath-city.jpg" alt="Cloud banks over Korrath" loading="lazy"><div class="cap">Cloud banks over Korrath</div></a>
+        <a class="shot" href="media/emberfall-ruins.jpg"><img src="media/emberfall-ruins.jpg" alt="What is left of Emberfall" loading="lazy"><div class="cap">What is left of Emberfall</div></a>
+        <a class="shot" href="media/umbra-ruins.jpg"><img src="media/umbra-ruins.jpg" alt="Umbra Vash, silent" loading="lazy"><div class="cap">Umbra Vash, silent</div></a>
+        <a class="shot" href="media/korrath-orbit.jpg"><img src="media/korrath-orbit.jpg" alt="Korrath from orbit" loading="lazy"><div class="cap">Korrath from orbit</div></a>
+        <a class="shot" href="media/shipyard.jpg"><img src="media/shipyard.jpg" alt="The shipyard" loading="lazy"><div class="cap">The shipyard</div></a>
       </div>
       <div class="panel controls">
         <table>
@@ -719,6 +679,7 @@
           <tr><td>Tab</td><td>Hail a character or wingman</td><td>Y / N</td><td>Answer the channel</td></tr>
           <tr><td>1 / 2 / 3</td><td>Chase / rear / free cam</td><td>M</td><td>3D system map</td></tr>
           <tr><td>E</td><td>Refit on the carrier pad</td><td>R</td><td>Respawn when stranded</td></tr>
+          <tr><td>Esc</td><td>Pause menu: every screen</td><td>H</td><td>Controls overlay</td></tr>
           <tr><td>Shipyard 1–8</td><td>Pick a part (same key: next mark)</td><td>C / V</td><td>Copy / paste a ship code</td></tr>
         </table>
       </div>
@@ -730,22 +691,20 @@
     <div class="wrap">
       <div class="eyebrow">Hangar</div>
       <h2>Get the game</h2>
-      <p class="lead">Steam-ready: lobbies, invites and relayed co-op already run on Valve's test
-      App ID, and the depot script, build targets and launch options are wired up. Packaged builds
+      <p class="lead">The build targets and Steam depot script are wired up. Packaged builds
       land here as they ship; until then the source runs in minutes — a few dozen C# files and
       one empty scene.</p>
       <div class="dl-row">
-        <div class="dl"><span class="plat">Steam — Win / Mac / Linux / Deck</span><span class="soon">— build-ready, co-op wired —</span></div>
-        <div class="dl"><span class="plat">Android / iOS</span><span class="soon">— build-ready, touch controls, LAN co-op —</span></div>
-        <div class="dl"><span class="plat">WebGL</span><span class="soon">— build-ready, single player —</span></div>
+        <div class="dl"><span class="plat">Steam — Win / Mac / Linux / Deck</span><span class="soon">— build-ready —</span></div>
+        <div class="dl"><span class="plat">Android / iOS</span><span class="soon">— build-ready, touch controls —</span></div>
+        <div class="dl"><span class="plat">Browser</span><a class="soon" href="#play">— play it now —</a></div>
       </div>
       <div class="panel source">
         <div class="eyebrow">Build from source — the real download</div>
         <ol>
-          <li>Clone the repo and open it in <code>Unity 2020.3.16f1</code> (git on your PATH: it pulls Steamworks.NET).</li>
+          <li>Clone the repo and open it in <code>Unity 2020.3.16f1</code>.</li>
           <li>Open <code>Assets/Scenes/Main.unity</code> — one empty object called <code>GameManager</code>.</li>
           <li>Press <b>Play</b>. The menu, carrier, worlds, cast and everything else generate at runtime.</li>
-          <li>For Steam co-op, have the Steam client running. For LAN, nothing else at all.</li>
         </ol>
       </div>
     </div>
@@ -768,7 +727,6 @@
             <dt>GPU</dt><dd>Anything Unity's built-in pipeline runs on: DirectX 11, Metal or OpenGL</dd>
             <dt>Memory</dt><dd>4 GB</dd>
             <dt>Storage</dt><dd>Small — there are no assets to install, only the engine</dd>
-            <dt>Network</dt><dd>Steam client for internet co-op; port 7777 for LAN</dd>
           </dl>
         </div>
         <div class="panel">
@@ -785,9 +743,8 @@
           <h3>Phones &amp; tablets</h3>
           <dl>
             <dt>Android</dt><dd>ARM64 devices (IL2CPP build)</dd>
-            <dt>iOS</dt><dd>Recent iOS; asks local-network permission once for LAN co-op</dd>
+            <dt>iOS</dt><dd>Recent iOS</dd>
             <dt>Controls</dt><dd>Touch: left thumb steers, right rail throttles, on-screen buttons for fire, turbo, anchor, armor, blink, flip, charge, hail and the shipyard</dd>
-            <dt>Online</dt><dd>LAN co-op with desktops and other phones; Steam co-op is desktop only</dd>
           </dl>
         </div>
       </div>
@@ -800,14 +757,14 @@
       <div class="eyebrow">Comms</div>
       <h2>Questions</h2>
       <div class="faq">
-        <details><summary>Is it really zero art assets?</summary><p>Yes. No textures, meshes, prefabs or audio files exist on disk. Every hull plate, planet, storm, UI panel and laser sound is generated by code when the game starts. The repository is a few dozen C# files and one empty scene.</p></details>
-        <details><summary>Do I need Steam to play?</summary><p>No. Single player, Free Flight and LAN co-op run without it. Steam is only needed for internet co-op (lobbies, invites and the relay) and, once released, for the Steam build itself.</p></details>
-        <details><summary>Can we play the story together?</summary><p>Not yet. Co-op is the shared sandbox — Free Flight with everyone's designs, the host's hostiles and Guild contracts. Story co-op is on the roadmap.</p></details>
+        <details><summary>Is it really zero art assets?</summary><p>Yes. No textures, meshes, prefabs or audio files exist on disk, only code and three small shaders. Every hull plate, planet, storm, UI panel and laser sound is generated by code when the game starts. The repository is a few dozen C# files and one empty scene.</p></details>
+        <details><summary>Do I need Steam to play?</summary><p>No. The game uses no Steam features; Steam will simply be one place to get it.</p></details>
+        <details><summary>Is there multiplayer?</summary><p>No. Starship Craft is a single-player game.</p></details>
         <details><summary>What happens when my ship is destroyed?</summary><p>It isn't. Your core can't break. When the last engine is shot off you're stranded: guns and jets still work, so you can keep fighting from the hulk or respawn through the shipyard. Score and mission progress carry over. In the story, being stranded never fails a mission.</p></details>
         <details><summary>How does progression work? Can I get locked out of a mission?</summary><p>Kills, mining and mission clears pay XP and credits; your level decides what the shipyard sells. Placing a part spends credits, removing it refunds them, repairs are free, and Mk I basics cost nothing, so a flyable ship is always buildable. Mission cards quote a recommended power rating, but it's a warning, not a gate.</p></details>
-        <details><summary>Can I share ship designs?</summary><p>Yes. Press C in the shipyard to copy your design as a short ship code, V to paste one. The same code syncs your ship to a co-op crew and saves it between sessions. Parts you haven't unlocked are clamped when you paste.</p></details>
+        <details><summary>Can I share ship designs?</summary><p>Yes. Press C in the shipyard to copy your design as a short ship code, V to paste one. The same code saves your ship between sessions. Parts you haven't unlocked are clamped when you paste.</p></details>
         <details><summary>How hard is it?</summary><p>Your call. Settings has sliders for asteroid count and speed, hostile and ally counts and NPC skill, with Easy / Normal / Hard presets. In the story the sky scales by act instead; in Free Flight it scales with your level.</p></details>
-        <details><summary>Which platforms?</summary><p>Windows, macOS and Linux (including Steam Deck) are the primary targets. Android and iOS builds have touch controls and LAN co-op. A single-player browser build is planned for this page.</p></details>
+        <details><summary>Which platforms?</summary><p>Windows, macOS and Linux (including Steam Deck) are the primary targets. Android and iOS builds have touch controls. You can also play in your browser, right on this page.</p></details>
       </div>
     </div>
   </section>
@@ -821,9 +778,9 @@
         <dl>
           <dt>Title</dt><dd>Starship Craft</dd>
           <dt>Developer</dt><dd>Ruey Day — solo, open source</dd>
-          <dt>Genre</dt><dd>Space combat · block-based ship building · story campaign · co-op</dd>
-          <dt>Platforms</dt><dd>Windows, macOS, Linux / Steam Deck; Android, iOS; browser (single player, planned)</dd>
-          <dt>Players</dt><dd>1 · 2–4 co-op (Steam or LAN)</dd>
+          <dt>Genre</dt><dd>Space combat · block-based ship building · story campaign</dd>
+          <dt>Platforms</dt><dd>Windows, macOS, Linux / Steam Deck; Android, iOS; browser</dd>
+          <dt>Players</dt><dd>1</dd>
           <dt>Release</dt><dd>v1.0 in development · Steam release next</dd>
           <dt>Price</dt><dd>TBA</dd>
           <dt>Engine</dt><dd>Unity 2020.3, built-in render pipeline, everything generated at runtime</dd>
@@ -831,13 +788,12 @@
           <dt>Source</dt><dd><a href="https://github.com/rueyday/StarshipCraft">github.com/rueyday/StarshipCraft</a></dd>
         </dl>
         <div class="eyebrow" style="margin-top: 22px;">In one paragraph</div>
-        <p style="margin-top: 8px; color: var(--muted); font-size: 14.5px; max-width: 78ch;">Starship Craft is a space game where the ship you fly is the ship you built, block by block, and the physics come from where you put the blocks. Fly a 42-mission war across six storm-wrapped worlds with a cast you can talk to and choices that change the missions that follow, or take a crew online over Steam. There are no art assets at all: every world, hull, storm and sound is generated by code the moment you press Play.</p>
+        <p style="margin-top: 8px; color: var(--muted); font-size: 14.5px; max-width: 78ch;">Starship Craft is a space game where the ship you fly is the ship you built, block by block, and the physics come from where you put the blocks. Fly a 42-mission war across six storm-wrapped worlds with a cast you can talk to and choices that change the missions that follow. There are no art assets at all: every world, hull, storm and sound is generated by code the moment you press Play.</p>
         <div class="eyebrow" style="margin-top: 22px;">Selling points</div>
         <ul class="bullets">
           <li>Design-is-physics ship building: thrust applied at each engine's mount, per-block damage, convex-hull collisions.</li>
           <li>A six-act story with a hailable cast, reactive dialogue, five consequential choices and two endings.</li>
-          <li>One continuous 35 km system; planets are doors into looping surface worlds, each with its own weather.</li>
-          <li>Co-op with shared combat over Steam's relay network or LAN, host-authoritative, no servers.</li>
+          <li>One continuous system; dive through the clouds onto six looping worlds with their own terrain, weather, cities and ruins.</li>
           <li>Progression with eight parts in three marks, Mk III active abilities, and a sky that scales with you.</li>
           <li>Entirely procedural: zero textures, models or audio files.</li>
         </ul>
@@ -858,12 +814,11 @@
       <h2>By the numbers</h2>
       <div class="stats">
         <div class="panel stat"><div class="n">0</div><div class="l">art or audio assets</div></div>
-        <div class="panel stat"><div class="n">30</div><div class="l">C# scripts</div></div>
-        <div class="panel stat"><div class="n">13,161</div><div class="l">lines of code</div></div>
+        <div class="panel stat"><div class="n">31</div><div class="l">C# scripts</div></div>
+        <div class="panel stat"><div class="n">13,548</div><div class="l">lines of code</div></div>
         <div class="panel stat"><div class="n">42</div><div class="l">story missions</div></div>
         <div class="panel stat"><div class="n">318</div><div class="l">lines of dialogue</div></div>
         <div class="panel stat"><div class="n">6</div><div class="l">worlds, one sky</div></div>
-        <div class="panel stat"><div class="n">4</div><div class="l">pilots per crew</div></div>
         <div class="panel stat"><div class="n">24</div><div class="l">parts in the catalogue</div></div>
       </div>
     </div>
@@ -877,7 +832,15 @@
       <p class="lead">Every entry below shipped playable. Full detail lives in the README and the commit log.</p>
       <div class="log">
         <div class="entry">
-          <div class="stamp"><span class="v">v1.0</span> · 2026-10-21 · latest</div>
+          <div class="stamp"><span class="v">next</span> · in development</div>
+          <h3>Worlds with people in them</h3>
+          <p>Planet surfaces rebuilt: rolling terrain that wraps with no edge, a curved horizon,
+          cities, towns and ruins, real cloud decks, and a nose-down descent through them. A
+          pause menu that reaches every screen, asteroid hits you can see and hear, and
+          distances in AU. Co-op has been retired: the game is single player.</p>
+        </div>
+        <div class="entry">
+          <div class="stamp"><span class="v">v1.0</span> · 2026-10-21 </div>
           <h3>The Resonant War</h3>
           <p>The big one. A <b>42-mission story</b> in six acts with a cast you can hail,
           reactive dialogue, five choices that change later missions, two endings, and
@@ -963,17 +926,17 @@
       <div class="road">
         <div class="panel">
           <h3>Steam release<span class="chip soon">next up</span></h3>
-          <p>The lobbies, relay, depots and build targets are done; what's left is an App ID,
+          <p>The depots and build targets are done; what's left is an App ID,
           a store page, and uploading. Steam Deck ships with the Linux depot.</p>
         </div>
         <div class="panel">
-          <h3>Story co-op &amp; checkpoints<span class="chip idea">exploring</span></h3>
-          <p>Crews flying the campaign together, mid-mission checkpoints inside the long
+          <h3>Checkpoints &amp; boarding<span class="chip idea">exploring</span></h3>
+          <p>Mid-mission checkpoints inside the long
           finales, and boarding the <i>Ardent</i> as a walkable deck rather than a landing.</p>
         </div>
         <div class="panel">
           <h3>Packaged builds<span class="chip idea">exploring</span></h3>
-          <p>A WebGL demo hosted right on this page, notarized desktop builds in the hangar
+          <p>Notarized desktop builds in the hangar
           above, and a blueprint gallery for sharing ship codes between pilots.</p>
         </div>
       </div>
@@ -983,13 +946,26 @@
   <footer>
     <div class="wrap">
       <span>STARSHIP CRAFT · v1.0 · <a href="#updates">mission log</a> · <a href="#roadmap">roadmap</a> · <a href="https://github.com/rueyday/StarshipCraft">github</a></span>
-      <span>Made with Unity 2020.3 · 100% generated at runtime · story, co-op and worlds all from code</span>
+      <span>Made with Unity 2020.3 · 100% generated at runtime · story and worlds all from code</span>
       <span class="legal">© 2026 Ruey Day. Starship Craft is an independent, open-source game.</span>
     </div>
   </footer>
 </main>
 
 <script>
+  // The game loads only when asked for: it is a big download.
+  document.getElementById("play-btn").addEventListener("click", function () {
+    // On a phone the frame would be a postage stamp: give the game the page.
+    if (Math.min(innerWidth, innerHeight) < 600) { location.href = "play/"; return; }
+    var f = document.createElement("iframe");
+    f.src = "play/";
+    f.title = "Starship Craft";
+    f.allow = "fullscreen; autoplay; clipboard-write";
+    f.allowFullscreen = true;
+    f.onload = function () { f.contentWindow.focus(); };
+    document.getElementById("play-frame").replaceChildren(f);
+  });
+
   // Starfield: slow-drifting, faintly twinkling — static under reduced motion.
   (function () {
     var cv = document.getElementById("stars");
