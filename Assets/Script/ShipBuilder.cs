@@ -48,6 +48,17 @@ public class ShipBuilder : MonoBehaviour
         return m;
     }
 
+    // The nearest block under the pointer, whatever drifts past in front of it.
+    static readonly RaycastHit[] struck = new RaycastHit[16];
+    bool Aim(Ray ray, out RaycastHit best)
+    {
+        best = default(RaycastHit);
+        bool any = false;
+        for (int i = Physics.RaycastNonAlloc(ray, struck, 100f) - 1; i >= 0; i--)
+            if (struck[i].transform.parent == transform && (!any || struck[i].distance < best.distance)) { best = struck[i]; any = true; }
+        return any;
+    }
+
     void UpdateMarkers()
     {
         float mass = 0f, thrust = 0f;
@@ -155,6 +166,7 @@ public class ShipBuilder : MonoBehaviour
         PaletteKey(KeyCode.Alpha6, BlockType.Cannon);
         PaletteKey(KeyCode.Alpha7, BlockType.Shield);
         PaletteKey(KeyCode.Alpha8, BlockType.Reactor);
+        PaletteKey(KeyCode.Alpha9, BlockType.Missile);
         if (Input.GetKeyDown(KeyCode.Tab))
             Selected = new BlockDef(Selected.type, NextTier(Selected.type, Selected.mk));
 
@@ -218,7 +230,7 @@ public class ShipBuilder : MonoBehaviour
         dist   = Mathf.Clamp(dist - Input.GetAxis("Mouse ScrollWheel") * 5f, 4f, 30f);
 
         var rot = Quaternion.Euler(pitch, yaw, 0f);
-        cam.transform.position = rot * new Vector3(0f, 0f, -dist);
+        cam.transform.position = transform.position + rot * new Vector3(0f, 0f, -dist);
         cam.transform.rotation = rot;
 
         UpdateMarkers();
@@ -226,7 +238,7 @@ public class ShipBuilder : MonoBehaviour
         // ── Aim + place/remove ──
         ghost.SetActive(false);
         var ray = cam.ScreenPointToRay(Input.mousePosition);
-        if (Physics.Raycast(ray, out var hit, 100f) && hit.transform.parent == transform)
+        if (Aim(ray, out var hit))
         {
             var aimed = Vector3Int.RoundToInt(hit.transform.localPosition);
             var target = aimed + Vector3Int.RoundToInt(

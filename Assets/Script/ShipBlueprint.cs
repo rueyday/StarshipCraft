@@ -6,7 +6,8 @@ using UnityEngine;
 //   Cannon  — slow heavy mount: one bolt worth 2/3/4 hits every ~1.5 s
 //   Shield  — a bubble that soaks hits before the hull does, then recharges
 //   Reactor — more turbo pool and a thrust bonus for every engine aboard
-public enum BlockType { Core, Hull, Armor, Thruster, Steering, Gun, Cannon, Shield, Reactor }
+//   Missile — a launcher: one guided missile, then it reloads itself
+public enum BlockType { Core, Hull, Armor, Thruster, Steering, Gun, Cannon, Shield, Reactor, Missile }
 
 // A block plus its mark (tier). Each mark is heavier but better, and Mk III
 // hardware carries an ACTIVE ABILITY on top of the stat jump (see Ship):
@@ -20,7 +21,7 @@ public struct BlockDef
     public int mk; // 1, 2 or 3
 
     public const int MaxMk = 3;
-    public const int MaxType = (int)BlockType.Reactor; // NetCodec's upper bound
+    public const int MaxType = (int)BlockType.Missile; // NetCodec's upper bound
 
     public BlockDef(BlockType t, int m = 1)
     {
@@ -71,6 +72,7 @@ public class ShipBlueprint
             case BlockType.Cannon:   return Tier(d, 2.4f, 2.9f, 3.4f);
             case BlockType.Shield:   return Tier(d, 1.6f, 2.0f, 2.4f);
             case BlockType.Reactor:  return Tier(d, 2.0f, 2.6f, 3.2f);
+            case BlockType.Missile:  return Tier(d, 1.8f, 2.2f, 2.6f);
             // Hull gets LIGHTER with each alloy generation, not heavier.
             default:                 return Tier(d, 1.0f, 0.8f, 0.7f);
         }
@@ -85,6 +87,7 @@ public class ShipBlueprint
             case BlockType.Hull:    return (int)Tier(d, 1f, 2f, 3f);
             case BlockType.Reactor: return 2;
             case BlockType.Cannon:  return 2;
+            case BlockType.Missile: return 2;
             default:                return 1;
         }
     }
@@ -107,6 +110,7 @@ public class ShipBlueprint
     public static int   CannonDamage(BlockDef d)   => (int)Tier(d, 2f, 3f, 4f);
     public static float CannonSpeed(BlockDef d)    => Tier(d, 70f, 85f, 100f);
     public static float CannonInterval(BlockDef d) => Tier(d, 1.8f, 1.5f, 1.2f);
+    public static float ReloadOf(BlockDef d)       => Tier(d, 9f, 7.5f, 6f); // seconds a launcher takes over its next missile
     public static float ShieldOf(BlockDef d)       => d.type == BlockType.Shield ? Tier(d, 3f, 5f, 8f) : 0f;
     public static float ReactorBonus(BlockDef d)   => d.type == BlockType.Reactor ? Tier(d, 0.12f, 0.25f, 0.4f) : 0f;
 
@@ -125,6 +129,7 @@ public class ShipBlueprint
             case BlockType.Cannon:   return (int)Tier(d, 10f, 15f, 20f);
             case BlockType.Shield:   return (int)Tier(d, 8f, 14f, 20f);
             case BlockType.Reactor:  return (int)Tier(d, 8f, 14f, 20f);
+            case BlockType.Missile:  return (int)Tier(d, 9f, 14f, 20f);
             default:                 return 0;
         }
     }
@@ -142,6 +147,7 @@ public class ShipBlueprint
             case BlockType.Shield:   return "Shield";
             case BlockType.Reactor:  return "Reactor";
             case BlockType.Cannon:   return "Cannon";
+            case BlockType.Missile:  return "Missile";
             default:                 return t.ToString();
         }
     }

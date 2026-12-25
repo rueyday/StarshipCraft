@@ -9,12 +9,16 @@ public static class Web
 {
 #if UNITY_WEBGL && !UNITY_EDITOR
     public const bool Active = true;
-    [DllImport("__Internal")] static extern void WebCopyText(string text);
+    [DllImport("__Internal")] static extern void WebCopyText(string text, string label);
     [DllImport("__Internal")] static extern string WebAskText(string prompt);
     [DllImport("__Internal")] static extern int WebHasMouse();
+    [DllImport("__Internal")] static extern void WebGrabMouse();
     [DllImport("__Internal")] static extern void WebReady();
     [DllImport("__Internal")] static extern int WebScreen();
     [DllImport("__Internal")] static extern void WebToggleScreen();
+    [DllImport("__Internal")] static extern void WebSaveMirror(string save);
+    [DllImport("__Internal")] static extern string WebLoadMirror();
+    [DllImport("__Internal")] static extern void WebKeepStorage();
 #else
     public const bool Active = false;
 #endif
@@ -43,19 +47,30 @@ public static class Web
     public static void ToggleFullScreen() { }
 #endif
 
-    public static void Copy(string text)
+    // A second copy of the save in localStorage (see SaveGame).
+#if UNITY_WEBGL && !UNITY_EDITOR
+    public static void SaveMirror(string save) { WebSaveMirror(save); }
+    public static string LoadMirror() { return WebLoadMirror(); }
+    public static void KeepStorage() { WebKeepStorage(); }
+#else
+    public static void SaveMirror(string save) { }
+    public static string LoadMirror() { return ""; }
+    public static void KeepStorage() { }
+#endif
+
+    public static void Copy(string text, string label = "Your ship code:")
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
-        WebCopyText(text);
+        WebCopyText(text, label);
 #else
         GUIUtility.systemCopyBuffer = text;
 #endif
     }
 
-    public static string Paste()
+    public static string Paste(string prompt = "Paste a ship code:")
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
-        string text = WebAskText("Paste a ship code:");
+        string text = WebAskText(prompt);
         Input.ResetInputAxes(); // the dialog swallowed the key-up
         return text;
 #else
@@ -114,11 +129,16 @@ public static class Web
     static bool HasMouse => true;
 #endif
 
-    static void Capture()
+    // Call from a click: a menu button that leads back to flying.
+    public static void Capture()
     {
+        if (!Active || TouchControls.Enabled) return;
         Cursor.lockState = CursorLockMode.None; // or a refused request looks already granted
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        WebGrabMouse();
+#endif
     }
 
     // Some browsers do deliver the Esc as well; don't let it undo the pause.

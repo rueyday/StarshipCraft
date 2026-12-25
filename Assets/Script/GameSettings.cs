@@ -10,6 +10,20 @@ public static class GameSettings
     public static bool  invertY       = false;
     public static float volume        = 0.8f; // master volume for all SFX
 
+    // Auto-aim: the guns swing onto whatever is locked near the nose. Remembered.
+    static int autoAim = -1;
+    public static bool AutoAim
+    {
+        get { if (autoAim < 0) autoAim = UnityEngine.PlayerPrefs.GetInt("auto_aim", 1); return autoAim == 1; }
+        set
+        {
+            if (value == AutoAim) return;
+            autoAim = value ? 1 : 0;
+            UnityEngine.PlayerPrefs.SetInt("auto_aim", autoAim);
+            UnityEngine.PlayerPrefs.Save();
+        }
+    }
+
     public static void ApplyEasy()
     {
         asteroidCount = 5;  asteroidSpeed = 3f;

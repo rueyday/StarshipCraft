@@ -75,7 +75,7 @@ public static class Contracts
                 m.title = "SALVAGE: " + (n + 2) + " ROCKS AT " + poi;
                 m.brief = "Nickel-iron out at " + Title(poi) + ". Break it, bring the dust home.";
                 m.minutes = 6 + n;
-                m.intro = new[] { "MAB|Rocks at " + Title(poi) + ". Break " + (n + 2) + " and get home under six metres a second. You know the drill." };
+                m.intro = new[] { "MAB|Rocks at " + Title(poi) + ". Break " + (n + 2) + " and get home under twenty kilometres an hour. You know the drill." };
                 objs.Add(new Objective { kind = ObjKind.Goto, text = "Reach " + Title(poi), anchor = poi, radius = 700f });
                 objs.Add(new Objective { kind = ObjKind.Mine, text = "Break up " + (n + 2) + " asteroids", count = n + 2, enemies = Mathf.Max(0, live - 1), anchor = poi });
                 objs.Add(new Objective { kind = ObjKind.Land, text = "Set down on the carrier's pad" });

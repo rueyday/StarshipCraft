@@ -590,6 +590,10 @@ public static class FX
                 return mk3 ? Standard(new Color(0.28f, 0.32f, 0.42f), hi * 3.4f, 0.7f, 0.9f, TexCircuit, 2f)
                      : mk2 ? Standard(new Color(0.24f, 0.28f, 0.36f), a * 2.8f, 0.65f, 0.85f, TexCircuit, 1.5f)
                            : Standard(new Color(0.2f, 0.24f, 0.3f), a * 2f, 0.6f, 0.75f, TexCircuit);
+            case BlockType.Missile: // a pale pod, so it never reads as a gun
+                return mk3 ? Standard(new Color(0.46f, 0.46f, 0.52f), hi * 0.5f, 0.6f, 0.75f, TexPanel, 1.5f)
+                     : mk2 ? Standard(new Color(0.42f, 0.44f, 0.48f), a * 0.35f, 0.6f, 0.7f, TexPanel)
+                           : Standard(new Color(0.36f, 0.37f, 0.4f), a * 0.25f, 0.55f, 0.6f, TexPlate);
             case BlockType.Reactor: // a second reactor face, run hot and amber
                 return mk3 ? Standard(new Color(0.34f, 0.26f, 0.2f), new Color(1f, 0.6f, 0.2f) * 3.4f, 0.3f, 0.9f, TexCore)
                      : mk2 ? Standard(new Color(0.3f, 0.24f, 0.18f), new Color(1f, 0.55f, 0.15f) * 2.8f, 0.3f, 0.85f, TexCore)
@@ -670,6 +674,18 @@ public static class FX
         return m;
     }
 
+    // Smoke hides what is behind it, so it blends instead of adding.
+    static Material smokeMat;
+    public static Material SmokeMat()
+    {
+        if (smokeMat != null) return smokeMat;
+        smokeMat = new Material(ParticleMat(SprPuff)) { name = "Smoke" };
+        smokeMat.SetFloat("_Mode", 2f);
+        smokeMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        smokeMat.renderQueue = 2990; // fire shines through it
+        return smokeMat;
+    }
+
     // Sprites for the particle variants. Alpha-only shapes (white RGB) so the
     // system's own start colour still decides the tint.
     public const string SprPuff = "puff";  // fluffy fbm blob — clouds, dust
@@ -678,7 +694,7 @@ public static class FX
 
     static readonly Dictionary<string, Texture2D> sprCache = new Dictionary<string, Texture2D>();
 
-    static Texture2D Sprite(string key)
+    public static Texture2D Sprite(string key)
     {
         Texture2D t;
         if (sprCache.TryGetValue(key, out t)) return t;
@@ -737,6 +753,25 @@ public static class FX
     }
 
     // Continuous engine plume behind a thruster block. Rate driven by Ship.
+    // A light too bright to look at: a flare, or a missile's motor.
+    public static ParticleSystem Burning(Transform parent, Vector3 localPos, Color tint, float size)
+    {
+        var ps = NewSystem("Burning", parent, localPos);
+        var main = ps.main;
+        main.startLifetime   = 0.09f;
+        main.startSpeed      = 0f;
+        main.startSize       = new ParticleSystem.MinMaxCurve(size * 0.6f, size * 1.4f); // it flickers
+        main.startColor      = new ParticleSystem.MinMaxGradient(tint, Color.white);
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.maxParticles    = 12;
+        var shape = ps.shape;
+        shape.enabled = false;
+        var em = ps.emission;
+        em.enabled = true;
+        em.rateOverTime = 45f;
+        return ps;
+    }
+
     public static ParticleSystem EngineFlame(Transform parent, Vector3 localPos, Color tint)
     {
         var ps = NewSystem("Flame", parent, localPos);
@@ -806,6 +841,46 @@ public static class FX
         r.renderMode    = ParticleSystemRenderMode.Stretch;
         r.velocityScale = 0.06f;
         r.lengthScale   = 1.5f;
+
+        var em = ps.emission;
+        em.enabled = true;
+        em.rateOverTime = 0f;
+        return ps;
+    }
+
+    // Re-entry fire: born in a ring ahead of the nose, licking back over the
+    // hull. The rate is driven by EntryView.
+    public static ParticleSystem EntryPlasma(Transform ship, Vector3 hull)
+    {
+        var ps = NewSystem("EntryPlasma", ship, new Vector3(0f, 0f, hull.z * 0.5f + 1.2f));
+        ps.transform.localRotation = Quaternion.LookRotation(Vector3.back);
+        var main = ps.main;
+        main.startLifetime   = new ParticleSystem.MinMaxCurve(0.25f, 0.5f);
+        main.startSpeed      = new ParticleSystem.MinMaxCurve(18f, 34f);
+        main.startSize       = new ParticleSystem.MinMaxCurve(0.5f, 1.3f);
+        main.startColor      = new ParticleSystem.MinMaxGradient(
+            new Color(1f, 0.62f, 0.25f, 0.5f), new Color(1f, 0.3f, 0.08f, 0.35f));
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.maxParticles    = 260;
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle     = 16f;
+        shape.radius    = Mathf.Max(hull.x, hull.y) * 0.5f;
+        shape.radiusThickness = 0.7f;
+
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.35f, 0.1f), 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
+        col.color = g;
+
+        var r = ps.GetComponent<ParticleSystemRenderer>();
+        r.renderMode    = ParticleSystemRenderMode.Stretch;
+        r.velocityScale = 0.08f;
+        r.lengthScale   = 1.2f;
 
         var em = ps.emission;
         em.enabled = true;
@@ -947,6 +1022,8 @@ public static class FX
         l.range = intensity * 5f;
         go.GetComponent<FadeLight>().Arm(life, intensity);
     }
+
+    public static void Dust(Vector3 at, int count, float size, float speed) => Blaze.Dust(at, count, size, speed);
 
     // Tumbling block that flies off a damaged ship, glows, then fades away.
     // Pooled like bursts and flashes: a ship dying throws up to fourteen of
@@ -1190,7 +1267,7 @@ public static class FX
         var main = ps.main;
         main.startLifetime   = 1e6f;
         main.startSpeed      = 0f;
-        main.startSize       = new ParticleSystem.MinMaxCurve(16f, 64f);
+        main.startSize       = new ParticleSystem.MinMaxCurve(50f, 190f);
         // Stars get real spectral-class spread instead of one blue-to-cream
         // lerp: RandomColor picks a point anywhere along the temperature ramp.
         var ramp = new Gradient();
@@ -1218,41 +1295,7 @@ public static class FX
         ps.GetComponent<ParticleSystemRenderer>().sortingOrder = -20; // behind the sky dome (Weather)
         ps.Emit(1200);
 
-        Nebula(parent);
-    }
-
-    // A few dozen huge, very faint haze quads just inside the star shell, so
-    // deep space has colour and depth. Kept to 44 additive quads at alpha 0.07
-    // — big soft sprites are pure overdraw and phones pay for every one.
-    static void Nebula(Transform parent)
-    {
-        var ps = NewSystem("Nebula", parent, Vector3.zero, ParticleMat(SprHaze));
-        var main = ps.main;
-        main.startLifetime   = 1e6f;
-        main.startSpeed      = 0f;
-        main.startSize       = new ParticleSystem.MinMaxCurve(70f, 170f);
-        main.startRotation   = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        main.simulationSpace = ParticleSystemSimulationSpace.Local;
-        main.maxParticles    = 44;
-
-        var clouds = new Gradient();
-        clouds.SetKeys(
-            new[]
-            {
-                new GradientColorKey(new Color(0.35f, 0.3f, 0.8f), 0f),
-                new GradientColorKey(new Color(0.2f, 0.55f, 0.8f), 0.5f),
-                new GradientColorKey(new Color(0.8f, 0.3f, 0.55f), 1f),
-            },
-            new[] { new GradientAlphaKey(0.07f, 0f), new GradientAlphaKey(0.07f, 1f) });
-        var tint = new ParticleSystem.MinMaxGradient(clouds);
-        tint.mode = ParticleSystemGradientMode.RandomColor;
-        main.startColor = tint;
-
-        var shape = ps.shape;
-        shape.shapeType   = ParticleSystemShapeType.Sphere;
-        shape.radius      = 480f;
-        shape.radiusThickness = 0.25f;
-        ps.Emit(44);
+        DeepSpace.Sky(parent);
     }
 }
 

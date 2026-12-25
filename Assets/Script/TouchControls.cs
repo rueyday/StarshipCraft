@@ -20,6 +20,8 @@ public static class TouchControls
 
     // One-frame taps; the consumer resets them.
     public static bool AnchorTap, ArmorTap, MapTap;
+    public static bool AimTap;            // auto-aim on and off
+    public static bool FlareTap, MissileTap;
     public static bool BlinkTap, FlipTap; // Mk III manoeuvres
 
     static int steerId = -1;
@@ -43,6 +45,11 @@ public static class TouchControls
     static Rect BlinkBtn  => Btn2(0);
     static Rect FlipBtn   => Btn2(1);
     static Rect ChargeBtn => Btn2(2);
+    static Rect AimBtn    => Btn2(3);
+    // Third: what you reach for when something is chasing you.
+    static Rect FlareBtn   => Btn3(0);
+    static Rect MissileBtn => Btn3(1);
+    static Rect Btn3(int i) => new Rect(Screen.width - S * (0.42f - 0.115f * i), S * 0.58f, S * 0.1f, S * 0.1f);
     static Rect Btn2(int i) => new Rect(Screen.width - S * (0.42f - 0.115f * i),
                                         S * 0.45f, S * 0.1f, S * 0.1f);
 
@@ -65,6 +72,9 @@ public static class TouchControls
                 else if (MapBtn.Contains(p))    MapTap = true;
                 else if (BlinkBtn.Contains(p))  BlinkTap = true;
                 else if (FlipBtn.Contains(p))   FlipTap = true;
+                else if (AimBtn.Contains(p))    AimTap = true;
+                else if (FlareBtn.Contains(p))  FlareTap = true;
+                else if (MissileBtn.Contains(p)) MissileTap = true;
                 else if (RemoveBtn.Contains(p)) RemoveMode = !RemoveMode;
             }
 
@@ -113,6 +123,7 @@ public static class TouchControls
 
         if (flight)
         {
+            bool foot = GameManager.Instance != null && GameManager.Instance.Foot != null;
             // Steering stick: base ring at the anchor, knob at the deflection.
             if (steerId >= 0)
             {
@@ -123,15 +134,22 @@ public static class TouchControls
                 Box(new Rect(k.x - 14f, k.y - 14f, 28f, 28f), line);
             }
 
-            DrawZone(ThrottleRail, uiScale, faint, "THR");
-            DrawZone(FireBtn, uiScale, FireHeld ? line : faint, "FIRE");
-            DrawZone(TurboBtn, uiScale, TurboHeld ? line : faint, "TRB");
-            DrawZone(AnchorBtn, uiScale, faint, "ANC");
-            DrawZone(ArmorBtn, uiScale, faint, "ARM");
+            DrawZone(ThrottleRail, uiScale, faint, foot ? "WALK" : "THR");
+            DrawZone(FireBtn, uiScale, FireHeld ? line : faint, foot ? "JET" : "FIRE");
+            DrawZone(TurboBtn, uiScale, TurboHeld ? line : faint, foot ? "RUN" : "TRB");
             DrawZone(MapBtn, uiScale, faint, "MAP");
-            DrawZone(BlinkBtn, uiScale, faint, "BLNK");
-            DrawZone(FlipBtn, uiScale, faint, "FLIP");
-            DrawZone(ChargeBtn, uiScale, ChargeHeld ? line : faint, "CHG");
+            if (foot) DrawZone(ChargeBtn, uiScale, ChargeHeld ? line : faint, "STUN");
+            else
+            {
+                DrawZone(AnchorBtn, uiScale, faint, "ANC");
+                DrawZone(ArmorBtn, uiScale, faint, "ARM");
+                DrawZone(BlinkBtn, uiScale, faint, "BLNK");
+                DrawZone(FlipBtn, uiScale, faint, "FLIP");
+                DrawZone(FlareBtn, uiScale, faint, "FLR");
+                DrawZone(MissileBtn, uiScale, faint, "MSL");
+                DrawZone(AimBtn, uiScale, GameSettings.AutoAim ? line : faint, "AIM");
+                DrawZone(ChargeBtn, uiScale, ChargeHeld ? line : faint, "CHG");
+            }
 
             // Throttle position marker.
             Vector2 railC = ToGui(ThrottleRail.center, uiScale);

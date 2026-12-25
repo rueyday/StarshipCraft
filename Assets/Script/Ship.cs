@@ -29,6 +29,12 @@ public class Ship : MonoBehaviour
     [HideInInspector] public string  missionTag = ""; // set by Campaign; exempt from scene-swap despawn
     [HideInInspector] public int     scoreValue = 500; // bounty paid when destroyed
     [HideInInspector] public bool    Invulnerable;     // story cast: sparks, never breaks, never a target
+    // Play with friends (Crew): somebody else flies or runs this one. It takes no
+    // damage here, only reports it; Drift is how it moves, for aim and effects.
+    [HideInInspector] public bool    Remote;
+    [HideInInspector] public Vector3 Drift;
+    [HideInInspector] public int     NetId;       // of an NPC run here, once told to the others
+    [HideInInspector] public int     HitBy = -1;  // the friend whose shot landed last
     [HideInInspector] public float   PlayerHitTime = -99f; // when the local player's bolt last landed (streaks)
 
     public float LastHitTime { get; private set; } = -99f; // any hit: the AI jinks off it
@@ -63,6 +69,27 @@ public class Ship : MonoBehaviour
 
     public Rigidbody Body { get; private set; }
     public int BlockCount => bp.Blocks.Count;
+
+    // Metres across, up and along, for framing the ship on camera.
+    public Vector3 HullSize
+    {
+        get
+        {
+            var b = new Bounds(Vector3.zero, Vector3.one);
+            foreach (var cell in bp.Blocks.Keys) b.Encapsulate(new Bounds(cell, Vector3.one));
+            return b.size;
+        }
+    }
+    // From the pivot down to the lowest plate: how high it sits when parked level.
+    public float Belly
+    {
+        get
+        {
+            int low = 0;
+            foreach (var cell in bp.Blocks.Keys) low = Mathf.Min(low, cell.y);
+            return 0.5f - low;
+        }
+    }
     public int ThrusterCount => thrusters.Count;
 
     // ── The heavy parts (see ShipBlueprint) ──────────────────────────────────
@@ -71,6 +98,21 @@ public class Ship : MonoBehaviour
     public float ShieldMax { get; private set; }
     public float Shield01 => ShieldMax > 0f ? shield / ShieldMax : 0f;
     float shield, shieldQuietT, bubbleAlpha;
+
+    // The basic shield under it: the player's ships only, no block needed, and
+    // it takes over when the projectors are drained (Progression.FieldLevel).
+    public float FieldMax { get; private set; }
+    public float Field01 => FieldMax > 0f ? field / FieldMax : 0f;
+    float field, fieldQuietT;
+    const float FieldRegen = 4.5f, FieldQuiet = 4f;
+
+    // A better one has just been fitted.
+    public void FitField()
+    {
+        FieldMax = faction == Faction.Player ? Progression.FieldHits(Progression.FieldLevel) : 0f;
+        field = FieldMax;
+        if (bubble != null) bubble.gameObject.SetActive(ShieldMax > 0f || FieldMax > 0f);
+    }
     const float ShieldRegen = 3f, ShieldQuiet = 2.5f;
     Renderer bubble;
     Material bubbleMat;
@@ -79,6 +121,18 @@ public class Ship : MonoBehaviour
     // Cannons: their own slow cycle, interleaved with the guns.
     readonly List<Mount> cannons = new List<Mount>();
     float cannonNext;
+    // Launchers, each with its own reload; and flares, which every ship carries.
+    readonly List<Mount> launchers = new List<Mount>();
+    readonly Dictionary<Vector3Int, float> loadedAt = new Dictionary<Vector3Int, float>();
+    public const int FlareMax = 3;
+    const float FlareReload = 9f;
+    float flares = FlareMax, flareGap;
+    public int Flares => Mathf.FloorToInt(flares + 0.001f);
+    public float FlareNext01 => flares >= FlareMax ? 1f : flares - Mathf.Floor(flares);
+    public bool HasMissiles => launchers.Count > 0;
+    public int LauncherCount => launchers.Count;
+    public int MissilesReady { get { int n = 0; foreach (var l in launchers) if (Loaded(l)) n++; return n; } }
+    bool Loaded(Mount l) { float t; return !loadedAt.TryGetValue(l.pos, out t) || Time.time >= t; }
     int cannonIndex;
 
     // Turbo endurance: each engine adds seconds to the heat pool — Mk I 4 s,
@@ -101,6 +155,7 @@ public class Ship : MonoBehaviour
         if (Body == null || on == Anchored) return;
         Anchored = on;
         Body.isKinematic = on;
+        if (rising > 0f) { rising = 0f; hullCol.enabled = true; }
         if (!on) Body.WakeUp();
         FX.Flash(transform.position, FX.Accent(faction), 2.5f, 0.25f);
         SFX.Ui(SFX.Id.Clank, 0.8f, on ? 1f : 1.3f);
@@ -144,6 +199,7 @@ public class Ship : MonoBehaviour
     }
 
     ShipBlueprint bp;
+    Vector3 balance; // torque per newton of thrust that cancels the designed hull's own
     readonly Dictionary<Vector3Int, GameObject> blockObjs = new Dictionary<Vector3Int, GameObject>();
     readonly Dictionary<Vector3Int, Renderer> bodyRends = new Dictionary<Vector3Int, Renderer>();
     readonly Dictionary<Vector3Int, int> hp = new Dictionary<Vector3Int, int>();
@@ -166,6 +222,16 @@ public class Ship : MonoBehaviour
 
     // ── Construction ─────────────────────────────────────────────────────────
 
+    Vector3 Lopsided()
+    {
+        Vector3 sum = Vector3.zero;
+        foreach (var t in thrusters) sum += Vector3.Cross(t.pos - Body.centerOfMass, Vector3.forward) * t.power;
+        return sum;
+    }
+
+    // How hard the engines drag the nose round, as a lever arm in metres.
+    public float Veer => (Lopsided() + balance).magnitude;
+
     public void Init(ShipBlueprint blueprint, Faction f)
     {
         faction = f;
@@ -186,11 +252,16 @@ public class Ship : MonoBehaviour
             hp[kv.Key] = ShipBlueprint.HpOf(kv.Value);
         }
         RebuildPhysics();
+        // Seven centimetres of lopsidedness is more than an autopilot can hold
+        // against, so its hull is balanced as designed. Lose an engine and it veers.
+        // Pilots balance their own: that is what the shipyard's markers are for.
+        if (faction != Faction.Player)
+            balance = -Lopsided();
 
         if (faction == Faction.Player) hum = SFX.Loop(transform);
 
         // One shield bubble per hull, sized to the design, invisible until it
-        // soaks a hit. Active only while a projector is aboard.
+        // soaks a hit. Off on a hull with neither projector nor basic shield.
         {
             float extent = 1f;
             foreach (var kv in bp.Blocks) extent = Mathf.Max(extent, ((Vector3)kv.Key).magnitude);
@@ -202,8 +273,8 @@ public class Ship : MonoBehaviour
             bubble = bgo.AddComponent<MeshRenderer>();
             bubble.material = bubbleMat;
             bubble.enabled = false; // drawn only while it flares
-            bgo.SetActive(ShieldMax > 0f);
             shield = ShieldMax; // launch with it full
+            FitField();
         }
 
         var lgo = new GameObject("EngineLight");
@@ -262,7 +333,7 @@ public class Ship : MonoBehaviour
     {
         float mass = 0f;
         Vector3 com = Vector3.zero;
-        thrusters.Clear(); guns.Clear(); cannons.Clear();
+        thrusters.Clear(); guns.Clear(); cannons.Clear(); launchers.Clear();
         float steer = 0.35f; // tiny base authority so a ship with no RCS can limp around
 
         heatCapacity = 0f;
@@ -281,6 +352,8 @@ public class Ship : MonoBehaviour
                 guns.Add(new Mount(kv.Key, kv.Value.mk));
             if (kv.Value.type == BlockType.Cannon)
                 cannons.Add(new Mount(kv.Key, kv.Value.mk));
+            if (kv.Value.type == BlockType.Missile)
+                launchers.Add(new Mount(kv.Key, kv.Value.mk));
         }
         com /= mass;
 
@@ -296,7 +369,7 @@ public class Ship : MonoBehaviour
         ShieldMax = shieldMax;
         shield = Mathf.Min(shield, ShieldMax);
         reactorBonus = Mathf.Min(1f, bonus);
-        if (bubble != null) bubble.gameObject.SetActive(ShieldMax > 0f);
+        if (bubble != null) bubble.gameObject.SetActive(ShieldMax > 0f || FieldMax > 0f);
 
         // Steering needs the centre of mass, so it's the one second pass.
         foreach (var kv in bp.Blocks)
@@ -323,7 +396,7 @@ public class Ship : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (Body == null) return;
+        if (Body == null || Remote) return;
 
         blinkT = Mathf.Max(0f, blinkT - Time.fixedDeltaTime);
         flipT  = Mathf.Max(0f, flipT  - Time.fixedDeltaTime);
@@ -356,6 +429,7 @@ public class Ship : MonoBehaviour
             foreach (var t in thrusters)
                 Body.AddForceAtPosition(transform.forward * input * scale * t.power,
                                         transform.TransformPoint(t.pos));
+            if (thrusters.Count > 0) Body.AddRelativeTorque(balance * input * scale);
 
             if (Brake && Body.velocity.sqrMagnitude > 0.5f)
                 Body.AddForce(-Body.velocity.normalized * thrusters.Count * ThrustPerBlock * 0.35f);
@@ -381,6 +455,35 @@ public class Ship : MonoBehaviour
             Body.AddForce(Vector3.up * lift, ForceMode.Acceleration);
             if (Touching) PushOff();
         }
+        ComeLoose();
+    }
+
+    // Jammed between two walls, or up under a gantry, with the throttle open and
+    // getting nowhere: nothing the pilot can do works, so rise out through it.
+    float jammed, rising;
+    Vector3 jamAt;
+
+    void ComeLoose()
+    {
+        float dt = Time.fixedDeltaTime;
+        if (rising > 0f)
+        {
+            rising -= dt;
+            Body.velocity = Vector3.up * 14f;
+            Body.angularVelocity *= 0.9f;
+            bool clear = rising < 3.6f && !Physics.CheckSphere(transform.position, 5f, ~0, QueryTriggerInteraction.Ignore);
+            if (clear || rising <= 0f) { rising = 0f; hullCol.enabled = true; }
+            return;
+        }
+        // By how far it has got, not how fast it is going: a pinned hull shivers.
+        bool stuck = Time.time - touchTime < 0.5f && !Body.isKinematic
+                  && (Mathf.Abs(ThrustInput) > 0.3f || TurboActive) && (Body.position - jamAt).sqrMagnitude < 9f;
+        if (!stuck) jamAt = Body.position;
+        jammed = stuck ? jammed + dt : 0f;
+        if (jammed < 3f) return;
+        jammed = 0f;
+        rising = 4f;
+        hullCol.enabled = false; // back on as soon as there is room round it
     }
 
     // Repulsors for take-off. Every engine points aft and the RCS can't turn a
@@ -463,9 +566,14 @@ public class Ship : MonoBehaviour
     // collision damage, so they are skipped here.
     void OnCollisionEnter(Collision col)
     {
-        if (col.collider.GetComponent<Asteroid>() != null) return;
+        if (Remote || col.collider.GetComponent<Asteroid>() != null) return;
+        // A bolt is not a crash: Bullet deals its own damage. Counted here too it
+        // cost three hits, and even a friendly one hurt.
+        if (col.collider.GetComponent<Bullet>() != null) return;
 
-        float speed = col.relativeVelocity.magnitude;
+        // How hard it was driven in, not how fast it slid past: sliding down the
+        // deck on take-off used to cost a new ship its shield and five blocks.
+        float speed = Mathf.Abs(Vector3.Dot(col.relativeVelocity, col.GetContact(0).normal));
         Vector3 point = col.GetContact(0).point;
         if (speed > 14f)
         {
@@ -509,7 +617,16 @@ public class Ship : MonoBehaviour
         wasTurbo = TurboActive;
 
         // Shield: recharge once left alone; the bubble fades after a flare.
-        if (ShieldMax > 0f)
+        if (FieldMax > 0f)
+        {
+            if (fieldQuietT > 0f) fieldQuietT -= Time.deltaTime;
+            else if (field < FieldMax)
+            {
+                field = Mathf.Min(FieldMax, field + Time.deltaTime / FieldRegen);
+                if (field >= FieldMax) SFX.Ui(SFX.Id.Confirm, 0.35f, 1.5f);
+            }
+        }
+        if (ShieldMax > 0f || FieldMax > 0f)
         {
             if (shieldQuietT > 0f) shieldQuietT -= Time.deltaTime;
             else if (shield < ShieldMax) shield = Mathf.Min(ShieldMax, shield + Time.deltaTime / ShieldRegen);
@@ -522,6 +639,8 @@ public class Ship : MonoBehaviour
                 bubble.enabled = bubbleAlpha > 0f; // an invisible sphere is still a draw call
             }
         }
+
+        if (flares < FlareMax) flares = Mathf.Min(FlareMax, flares + Time.deltaTime / FlareReload);
 
         // RCS pods puff while the ship is turning.
         float turn = Mathf.Clamp01(TorqueInput.magnitude);
@@ -570,7 +689,7 @@ public class Ship : MonoBehaviour
 
         gunIndex = (gunIndex + 1) % guns.Count;
         var gun = guns[gunIndex];
-        FireBolt(gun, ShipBlueprint.BoltSpeedOf(GunDef(gun)), 1, 1f);
+        FireBolt(gun, ShipBlueprint.BoltSpeedOf(GunDef(gun)), 1, 1f, GunDef(gun).mk >= 3 ? Grade.Solid : Grade.Light);
     }
 
     // Cannons cycle on their own slow clock whenever the trigger is held, so
@@ -582,21 +701,65 @@ public class Ship : MonoBehaviour
         var c = cannons[cannonIndex];
         var def = new BlockDef(BlockType.Cannon, (int)c.power);
         cannonNext = Time.time + ShipBlueprint.CannonInterval(def) / Mathf.Max(1, cannons.Count);
-        FireBolt(c, ShipBlueprint.CannonSpeed(def), ShipBlueprint.CannonDamage(def), 1.9f);
+        FireBolt(c, ShipBlueprint.CannonSpeed(def), ShipBlueprint.CannonDamage(def), 1.9f, (Grade)Mathf.Clamp(def.mk, 1, 3));
         if (faction == Faction.Player && GameManager.Instance != null) GameManager.Instance.CameraShake(0.2f);
     }
 
+    public Ship Locked; // auto-aim's target; only the player's pilot sets it
+
     static BlockDef GunDef(Mount g) { return new BlockDef(BlockType.Gun, (int)g.power); }
 
-    void FireBolt(Mount gun, float speed, int damage, float scale)
+    void FireBolt(Mount gun, float speed, int damage, float scale, Grade force)
     {
         Vector3 muzzle = transform.TransformPoint((Vector3)gun.pos + Vector3.forward * 1.55f);
+        // Nose against a wall, the muzzle is inside it: fire from its face instead.
+        RaycastHit face;
+        Vector3 breech = transform.TransformPoint(gun.pos);
+        if (faction == Faction.Player && Physics.Linecast(breech, muzzle + transform.forward * 0.4f, out face, ~0, QueryTriggerInteraction.Ignore)
+            && face.collider != hullCol) muzzle = face.point - transform.forward * 0.4f;
         FX.MuzzleFlash(muzzle, damage > 1 ? Color.Lerp(FX.Accent(faction), Color.white, 0.5f)
                                           : FX.Accent(faction));
         SFX.Play(SFX.Id.Laser, muzzle, faction == Faction.Player ? 0.85f : 0.55f,
                  damage > 1 ? 0.6f : faction == Faction.Player ? 1f : 0.9f);
-        Vector3 vel = transform.forward * speed + Body.velocity;
-        Bullet.Spawn(muzzle, vel, faction, hullCol, damage, scale);
+        Vector3 vel = (Locked != null ? Targeting.Aim(this, muzzle, speed, Locked) : transform.forward) * speed + Body.velocity;
+        Bullet.Spawn(muzzle, vel, faction, hullCol, damage, scale, force);
+        Crew.Fired(this, muzzle, vel, damage);
+    }
+
+    // No target: it flies where the nose points, which is how you hit a building.
+    public bool TryMissile(Ship at)
+    {
+        if (TurboActive || turboCut > 0f || Body == null) return false;
+        foreach (var l in launchers)
+        {
+            if (!Loaded(l)) continue;
+            int mk = (int)l.power;
+            loadedAt[l.pos] = Time.time + ShipBlueprint.ReloadOf(new BlockDef(BlockType.Missile, mk));
+            Vector3 from = transform.TransformPoint((Vector3)l.pos + Vector3.forward * 1.4f);
+            Missile.Launch(from, transform.forward, Body.velocity, mk, faction, at, hullCol);
+            Crew.Launched(this, from, transform.forward, Body.velocity, mk, at);
+            FX.MuzzleFlash(from, new Color(1f, 0.75f, 0.4f));
+            SFX.Play(SFX.Id.Warp, from, 0.8f, 2.2f);
+            if (faction == Faction.Player && GameManager.Instance != null) GameManager.Instance.CameraShake(0.25f);
+            return true;
+        }
+        return false;
+    }
+
+    public bool DropFlares()
+    {
+        if (Flares < 1 || Time.time < flareGap || Body == null) return false;
+        flares -= 1f;
+        flareGap = Time.time + 0.5f;
+        int fooled = Missile.Lure(this, Flare.Fan(transform, Body.velocity));
+        Crew.Flared(this);
+        SFX.Play(SFX.Id.Laser, transform.position, 0.7f, 0.45f);
+        if (faction == Faction.Player)
+        {
+            Campaign.Did("FLARE");
+            if (fooled > 0 && GameManager.Instance != null) GameManager.Instance.AnnounceMsg("MISSILE FOOLED");
+        }
+        return true;
     }
 
     // ── Mk III abilities ─────────────────────────────────────────────────────
@@ -627,7 +790,7 @@ public class Ship : MonoBehaviour
                 Mount best = guns[0];
                 foreach (var g in guns) if (g.power > best.power) best = g;
                 FireBolt(best, ShipBlueprint.BoltSpeedOf(GunDef(best)) * 1.25f,
-                         ChargeDamage, 2.4f);
+                         ChargeDamage, 2.4f, Grade.Giant);
                 nextFire = Time.time + FireInterval * 2f;
                 if (faction == Faction.Player && GameManager.Instance != null)
                     GameManager.Instance.CameraShake(0.35f);
@@ -684,6 +847,19 @@ public class Ship : MonoBehaviour
         if (faction == Faction.Player && GameManager.Instance != null)
             GameManager.Instance.SnapCameraToShip();
         return true;
+    }
+
+    // The garage's other half of the job: every block still on is made whole.
+    public void Mend()
+    {
+        if (bp == null) return;
+        foreach (var kv in bp.Blocks)
+        {
+            hp[kv.Key] = ShipBlueprint.HpOf(kv.Value);
+            Renderer r;
+            if (bodyRends.TryGetValue(kv.Key, out r) && r != null) r.SetPropertyBlock(null);
+        }
+        if (ArmorMode) RefreshArmorGlow();
     }
 
     // Field repair (salvage pickups): bolt one lost block of the original
@@ -781,19 +957,35 @@ public class Ship : MonoBehaviour
             FX.Impact(worldPoint, FX.Accent(faction));
             return;
         }
+        if (Remote)
+        {
+            FX.Impact(worldPoint, new Color(1f, 0.75f, 0.4f));
+            SFX.Play(SFX.Id.Hit, worldPoint, 0.7f, 1.1f);
+            Crew.Struck(this, worldPoint, hits);
+            return;
+        }
         LastHitTime = Time.time;
 
         // The bubble soaks first. It flares where it was struck, the hull
         // behind it stays clean, and the recharge clock restarts.
-        if (ShieldMax > 0f)
+        if (ShieldMax > 0f || FieldMax > 0f)
         {
             shieldQuietT = ShieldQuiet;
-            if (shield >= 1f)
+            fieldQuietT = FieldQuiet;
+            if (shield >= 1f || field >= 1f)
             {
                 int soaked = Mathf.Min(hits, Mathf.FloorToInt(shield));
                 shield -= soaked;
                 hits -= soaked;
-                bubbleAlpha = 0.45f;
+                bubbleAlpha = soaked > 0 ? 0.45f : 0.26f; // the basic one is thin, and looks it
+                int thin = Mathf.Min(hits, Mathf.FloorToInt(field));
+                field -= thin;
+                hits -= thin;
+                if (thin > 0 && field < 1f && GameManager.Instance != null)
+                {
+                    SFX.Ui(SFX.Id.Hurt, 0.7f, 0.7f);
+                    GameManager.Instance.AnnounceMsg("SHIELD DOWN");
+                }
                 FX.Impact(worldPoint, Color.Lerp(FX.Accent(faction), Color.white, 0.5f));
                 SFX.Play(SFX.Id.Hit, worldPoint, 0.5f, 1.6f);
                 if (faction == Faction.Player && GameManager.Instance != null)
@@ -841,19 +1033,7 @@ public class Ship : MonoBehaviour
         bool reactive = def.type == BlockType.Armor && def.mk >= 3;
         Vector3 blastAt = transform.TransformPoint((Vector3)nearest);
 
-        foreach (var cell in bp.Remove(nearest)) // includes blocks orphaned from the core
-        {
-            if (blockObjs.TryGetValue(cell, out var go) && go != null)
-            {
-                FX.Impact(go.transform.position, FX.Accent(faction));
-                FX.Debris(go.transform.position, go.transform.rotation,
-                          FX.BlockMat(faction, new BlockDef(BlockType.Hull)), Body.velocity);
-                Destroy(go);
-            }
-            blockObjs.Remove(cell);
-            bodyRends.Remove(cell);
-            hp.Remove(cell);
-        }
+        Shed(bp.Remove(nearest)); // includes blocks orphaned from the core
         RebuildPhysics();
         if (ArmorMode && !HasArmor()) { ArmorMode = false; } // shield broken
         if (reactive) ReactiveBlast(blastAt);
@@ -877,6 +1057,42 @@ public class Ship : MonoBehaviour
             else if (missionTag.StartsWith("BOSS:")) Disable();
             else Die();
         }
+    }
+
+    void Shed(IEnumerable<Vector3Int> cells)
+    {
+        foreach (var cell in cells)
+        {
+            if (blockObjs.TryGetValue(cell, out var go) && go != null)
+            {
+                FX.Impact(go.transform.position, FX.Accent(faction));
+                FX.Debris(go.transform.position, go.transform.rotation,
+                          FX.BlockMat(faction, new BlockDef(BlockType.Hull)), Remote ? Drift : Body.velocity);
+                Destroy(go);
+            }
+            blockObjs.Remove(cell);
+            bodyRends.Remove(cell);
+            hp.Remove(cell);
+        }
+    }
+
+    // A friend's hull, as last heard. True if only blocks were lost (they fly
+    // off); false if it is a different ship and must be built again.
+    public bool Match(ShipBlueprint now)
+    {
+        foreach (var kv in now.Blocks)
+        {
+            BlockDef had;
+            if (!bp.Blocks.TryGetValue(kv.Key, out had) || had.type != kv.Value.type || had.mk != kv.Value.mk) return false;
+        }
+        var lost = new List<Vector3Int>();
+        foreach (var cell in bp.Blocks.Keys) if (!now.Blocks.ContainsKey(cell)) lost.Add(cell);
+        if (lost.Count == 0) return true;
+        foreach (var cell in lost) if (cell != Vector3Int.zero) bp.Remove(cell);
+        Shed(lost);
+        RebuildPhysics();
+        SFX.Play(SFX.Id.Hit, transform.position, 1f, 0.85f);
+        return true;
     }
 
     // A capital hull with no engines left is DISABLED, not destroyed: the

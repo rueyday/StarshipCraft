@@ -73,6 +73,31 @@
   .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .shot .cap { position: relative; }
 
+  /* ── Gameplay clips ── */
+  .clips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+  .clip {
+    position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden;
+    border: 1px solid var(--line); background: var(--panel); text-decoration: none;
+    transition: border-color 0.2s;
+  }
+  .clip { grid-column: span 2; }
+  .clip:nth-child(-n+2) { grid-column: span 3; }
+  .clip:hover, .clip:focus-visible { border-color: var(--cyan); }
+  .clip video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .clip .cap {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 10px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--text); background: linear-gradient(180deg, transparent, rgba(4,7,15,0.88));
+  }
+  .clip .cap::before { content: "▶ "; color: var(--cyan); letter-spacing: 0; }
+  .theater { width: min(94vw, 1280px); max-width: none; margin: auto; padding: 0; border: 1px solid var(--line-hot); background: var(--void); color: var(--text); }
+  .theater::backdrop { background: rgba(2, 4, 9, 0.88); }
+  .theater video { display: block; width: 100%; max-height: 80vh; background: #000; }
+  .theater .bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 14px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .theater button { font: inherit; letter-spacing: inherit; text-transform: inherit; padding: 8px 16px; color: var(--cyan); background: none; border: 1px solid var(--cyan-dim); cursor: pointer; }
+  .theater button:hover { background: var(--cyan); color: #032028; }
+  @media (max-width: 700px) { .clips { grid-template-columns: 1fr; } .clip, .clip:nth-child(-n+2) { grid-column: 1 / -1; } }
+
   /* ── Requirements ── */
   .req { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
   .req h3 { font-size: 14px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--cyan); margin-bottom: 10px; font-family: var(--mono); }
@@ -357,6 +382,7 @@
   <div class="wrap">
     <a class="brand" href="#top">Starship <span>Craft</span></a>
     <a class="link" href="#play">Play</a>
+    <a class="link" href="#video">Video</a>
     <a class="link" href="#modes">Modes</a>
     <a class="link" href="#features">Shipyard</a>
     <a class="link" href="#story">Story</a>
@@ -373,7 +399,7 @@
   <!-- ═══ HERO ═══ -->
   <header class="hero">
     <div class="wrap">
-      <div class="sig">A fully procedural space game · zero art assets · one continuous system · single player</div>
+      <div class="sig">A fully procedural space game · zero art assets · one continuous system · fly it alone or with friends</div>
       <h1>Starship<br><span class="craft">Craft</span></h1>
       <p class="tag">Bolt a ship together block by block — then live with the physics you built.
       Fly a six-act war with a cast you can talk to, then dive on worlds with cities under the storms.
@@ -411,6 +437,30 @@
     </div>
   </section>
 
+  <!-- ═══ VIDEO ═══ -->
+  <section class="section" id="video">
+    <div class="wrap">
+      <div class="eyebrow">Flight recorder</div>
+      <h2>See it move</h2>
+      <p class="lead">Recorded in the running game, with its own camera and HUD. Click a clip
+      to watch it large.</p>
+      <div class="clips">
+        <a class="clip" href="media/video-wreck.mp4"><video src="media/video-wreck.mp4" poster="media/video-wreck.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">Bringing down towers in Granary, Korrath</span></a>
+        <a class="clip" href="media/video-worlds.mp4"><video src="media/video-worlds.mp4" poster="media/video-worlds.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">Four worlds: rails, giants, walkers and ruins</span></a>
+        <a class="clip" href="media/video-missile.mp4"><video src="media/video-missile.mp4" poster="media/video-missile.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">Missiles, flares and a gunship over Vessa</span></a>
+        <a class="clip" href="media/video-dive.mp4"><video src="media/video-dive.mp4" poster="media/video-dive.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">Down through the clouds of Korrath</span></a>
+        <a class="clip" href="media/video-gate.mp4"><video src="media/video-gate.mp4" poster="media/video-gate.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">Through a jump gate to Lumen Vash</span></a>
+        <a class="clip" href="media/video-canyon.mp4"><video src="media/video-canyon.mp4" poster="media/video-canyon.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">Turbo up a canyon, under the arch</span></a>
+        <a class="clip" href="media/video-foot.mp4"><video src="media/video-foot.mp4" poster="media/video-foot.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">Land, get out, and take the jetpack</span></a>
+        <a class="clip" href="media/video-heist.mp4"><video src="media/video-heist.mp4" poster="media/video-heist.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">The Korrath bank job</span></a>
+      </div>
+    </div>
+  </section>
+  <dialog class="theater" id="theater" aria-label="Gameplay clip">
+    <video controls muted loop playsinline></video>
+    <div class="bar"><span></span><button type="button">Close</button></div>
+  </dialog>
+
   <!-- ═══ MODES ═══ -->
   <section class="section" id="modes">
     <div class="wrap">
@@ -427,11 +477,11 @@
           <ul><li>Act-by-act mission select, progress saved</li><li>Being stranded never fails a mission</li><li>Mk III hardware is a plot unlock</li></ul>
         </div>
         <div class="panel mode">
-          <div class="tagline">Single player · endless</div>
+          <div class="tagline">Endless · alone or with friends</div>
           <h3>Free Flight</h3>
           <p>The scored sandbox: hostiles, allies you can order about, splitting asteroids, and
           a board of generated Guild contracts in the shipyard that pay into your profile.</p>
-          <ul><li>Difficulty sliders and Easy / Normal / Hard presets</li><li>Hostile hardware scales with your level</li><li>Hunts for capital hulls from level 6</li></ul>
+          <ul><li>Difficulty sliders and Easy / Normal / Hard presets</li><li>Hostile hardware scales with your level</li><li>Hunts for capital hulls from level 6</li><li>In the browser: host a game, share the code, and up to four of you fly the same sky</li></ul>
         </div>
       </div>
     </div>
@@ -453,8 +503,8 @@
           tell you before launch.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">02</span>Three marks, eight parts</h3>
-          <p>Hull, thrusters, RCS, guns, armor, <b>cannons, shields and reactors</b> — each in
+          <h3><span class="k">02</span>Three marks, nine parts</h3>
+          <p>Hull, thrusters, RCS, guns, armor, <b>cannons, missiles, shields and reactors</b> — each in
           three marks, where the higher mark is better <b>and cooler</b>. Mk III isn't a stat
           bump: engines <b>blink</b> 70 m, jets <b>flip</b> 180°, guns hold a <b>charged shot</b>,
           and reactive plating detonates when it breaks.</p>
@@ -470,18 +520,20 @@
           <h3><span class="k">04</span>One sky, many worlds</h3>
           <p>Six planets and three deep asteroid fields hang in one continuous system —
           no loading screens, no map select. Dive through a globe's clouds and you're
-          <b>inside its weather</b>; climb back above the clouds and you're in clean zero-g again.</p>
+          <b>inside its weather</b>; climb back above the clouds and you're in clean zero-g again.
+          In a hurry? Fly through a violet <b>jump gate</b> and come out at any world you pick.</p>
         </div>
         <div class="panel feature">
           <h3><span class="k">05</span>Turbo, anchor, armor</h3>
-          <p><b>T</b> burns the engine heat pool for 450 m/s transits. <b>G</b> anchors you dead
+          <p><b>T</b> burns the engine heat pool: 2.7 AU a minute between worlds,
+          1,620 km/h under a sky. <b>G</b> anchors you dead
           still against gravity and gunfire — turret mode. <b>F</b> raises armor mode: every hit
           lands on your plating until they break through it.</p>
         </div>
         <div class="panel feature">
           <h3><span class="k">06</span>The carrier is home</h3>
           <p>Launch from a capital ship with blinking beacons and a lit runway. Set down on
-          the pad under 6 m/s and press <b>E</b> to refit mid-sortie — the shipyard opens
+          the pad under 20 km/h and press <b>E</b> to refit mid-sortie — the shipyard opens
           without leaving the world.</p>
         </div>
         <div class="panel feature">
@@ -494,10 +546,34 @@
         <div class="panel feature">
           <h3><span class="k">08</span>A sky that scales</h3>
           <p>Hostiles fly the hardware you've earned, pointed back at you: Mk I raiders
-          early, <b>shielded batches</b> mid-war, cannon-armed Mk III hulls late. They fly
+          early, <b>shielded batches</b> mid-war, cannon-armed Mk III hulls late, some with missiles. They fly
           attack runs, lead their shots, jink when hit, and flip and blink with Mk III
           hardware. Chain kills for a <b>streak</b> multiplier up to x5. Mission cards
           quote a recommended <b>power</b> rating: a warning, never a wall.</p>
+        </div>
+        <div class="panel feature">
+          <h3><span class="k">09</span>Everything comes down</h3>
+          <p>Houses, towers, bridges, railways, trees, even the ground: hit it with <b>enough
+          gun</b> and it falls, burns and leaves a crater. Small guns break small things. A Mk III
+          cannon, missile or charged shot takes a tower. In a town, somebody will mind.</p>
+        </div>
+        <div class="panel feature">
+          <h3><span class="k">10</span>Missiles and flares</h3>
+          <p>Carry launchers, and meet hulls that carry them too. The canopy tells you when one is
+          <b>locking on</b> and counts down the metres. Drop <b>flares</b>, or break hard across its
+          path. <b>Auto-aim</b> leads targets for you, and <b>K</b> turns it off.</p>
+        </div>
+        <div class="panel feature">
+          <h3><span class="k">11</span>Two kinds of shield</h3>
+          <p>Every ship has a <b>basic shield</b> that soaks a couple of hits and comes back when
+          you're left alone. Upgrade it at the yard or a garage. The Shield block is the serious
+          one, and the two add up.</p>
+        </div>
+        <div class="panel feature">
+          <h3><span class="k">12</span>Six cultures</h3>
+          <p>Copper roofs and garden towers on Korrath, beached hulls on Vessa, kilns and fortress
+          walls on Titanhold, singing spires on Lumen Vash. Named <b>regions</b>, wildlife, a
+          railway round every world, and a <b>map</b> that zooms down to the street.</p>
         </div>
       </div>
       <div class="panel parts">
@@ -512,6 +588,7 @@
           <tr><td>Cannon</td><td>150 cr · <span class="lv">Lv 4</span> · 2-hit bolt</td><td>300 cr · <span class="lv">Lv 8</span> · 3-hit</td><td>500 cr · <span class="lv">Lv 11</span> · 4-hit</td></tr>
           <tr><td>Shield</td><td>200 cr · <span class="lv">Lv 5</span> · soaks 3</td><td>380 cr · <span class="lv">Lv 9</span> · soaks 5</td><td>600 cr · <span class="lv">Lv 12</span> · soaks 8</td></tr>
           <tr><td>Reactor</td><td>160 cr · <span class="lv">Lv 5</span> · +12 % thrust</td><td>320 cr · <span class="lv">Lv 9</span> · +25 %</td><td>520 cr · <span class="lv">Lv 12</span> · +40 %</td></tr>
+          <tr><td>Missiles</td><td>120 cr · <span class="lv">Lv 3</span> · 4 hits</td><td>260 cr · <span class="lv">Lv 7</span> · 6 hits</td><td>450 cr · <span class="lv">Lv 10</span> · 8 hits</td></tr>
         </table>
       </div>
     </div>
@@ -578,7 +655,9 @@
       <div class="eyebrow">System chart</div>
       <h2>Six worlds, five storms, one silence</h2>
       <p class="lead">Nose down through the clouds and you break out over a different world:
-      rolling ground, a curved horizon, its own weather, and a city below you.</p>
+      canyons and mountains, its own weather, and a city below you. Then <b>land, get out and
+      walk</b>. Every world has five jobs going, a garage, a bank worth robbing and somebody
+      who minds.</p>
       <div class="grid">
         <div class="panel world korrath">
           <div class="disc"><div class="globe"></div></div>
@@ -604,7 +683,7 @@
             <h3>Titanhold</h3>
             <div class="wtag">Giant dust storm · deadly ring</div>
             <p>The Saturn of the system. A four-band golden ring races around it with debris
-            streaming at 2 km/s — inside the band you lose a block twice a second. Below the
+            that never slows down — inside the band you lose a block twice a second. Below the
             clouds: sand-gold murk down to wind-scoured flats.</p>
           </div>
         </div>
@@ -641,7 +720,7 @@
         </div>
       </div>
       <p class="worlds-note">Every surface <b>loops</b> — hold your heading for that world's lap
-      (four to nine kilometers) and you arrive exactly where you started. No edge, no seam,
+      (twenty kilometers on Vessa, forty-four on Titanhold) and you arrive exactly where you started. No edge, no seam,
       impossible to fall off. Between the worlds drift three
       destructible asteroid fields — and in <b>the Graveyard</b>, a wrecked capital ship with
       its distress beacon still blinking.</p>
@@ -656,13 +735,18 @@
       <p class="lead">Everything in the game is drawn by code at runtime, so the captures below
       are straight from the running game. Click one to see it full size.</p>
       <div class="shots">
+        <a class="shot" href="media/on-foot.jpg"><img src="media/on-foot.jpg" alt="Parked outside Granary, Korrath" loading="lazy"><div class="cap">Parked outside Granary, Korrath</div></a>
+        <a class="shot" href="media/demolition.jpg"><img src="media/demolition.jpg" alt="Enough gun" loading="lazy"><div class="cap">Enough gun</div></a>
+        <a class="shot" href="media/river-run.jpg"><img src="media/river-run.jpg" alt="The River Run, one of thirty jobs" loading="lazy"><div class="cap">The River Run, one of thirty jobs</div></a>
+        <a class="shot" href="media/bank-job.jpg"><img src="media/bank-job.jpg" alt="Cracking the vault" loading="lazy"><div class="cap">Cracking the vault</div></a>
+        <a class="shot" href="media/planet-map.jpg"><img src="media/planet-map.jpg" alt="The map of Korrath" loading="lazy"><div class="cap">The map of Korrath</div></a>
         <a class="shot" href="media/titanhold-rings.jpg"><img src="media/titanhold-rings.jpg" alt="Titanhold and its ring" loading="lazy"><div class="cap">Titanhold and its ring</div></a>
         <a class="shot" href="media/dogfight.jpg"><img src="media/dogfight.jpg" alt="Running down a raider over Korrath" loading="lazy"><div class="cap">Running down a raider over Korrath</div></a>
         <a class="shot" href="media/carrier.jpg"><img src="media/carrier.jpg" alt="Coming in over the carrier" loading="lazy"><div class="cap">Coming in over the carrier</div></a>
         <a class="shot" href="media/titanhold-city.jpg"><img src="media/titanhold-city.jpg" alt="Ninth Foundry, Titanhold" loading="lazy"><div class="cap">Ninth Foundry, Titanhold</div></a>
         <a class="shot" href="media/vessa-city.jpg"><img src="media/vessa-city.jpg" alt="The capital on Vessa" loading="lazy"><div class="cap">The capital on Vessa</div></a>
-        <a class="shot" href="media/lumen-vash.jpg"><img src="media/lumen-vash.jpg" alt="Glowing shores on Lumen Vash" loading="lazy"><div class="cap">Glowing shores on Lumen Vash</div></a>
-        <a class="shot" href="media/korrath-city.jpg"><img src="media/korrath-city.jpg" alt="Cloud banks over Korrath" loading="lazy"><div class="cap">Cloud banks over Korrath</div></a>
+        <a class="shot" href="media/lumen-vash.jpg"><img src="media/lumen-vash.jpg" alt="Lumen Vash, grown rather than built" loading="lazy"><div class="cap">Lumen Vash, grown rather than built</div></a>
+        <a class="shot" href="media/korrath-city.jpg"><img src="media/korrath-city.jpg" alt="Granary, capital of Korrath" loading="lazy"><div class="cap">Granary, capital of Korrath</div></a>
         <a class="shot" href="media/emberfall-ruins.jpg"><img src="media/emberfall-ruins.jpg" alt="What is left of Emberfall" loading="lazy"><div class="cap">What is left of Emberfall</div></a>
         <a class="shot" href="media/umbra-ruins.jpg"><img src="media/umbra-ruins.jpg" alt="Umbra Vash, silent" loading="lazy"><div class="cap">Umbra Vash, silent</div></a>
         <a class="shot" href="media/korrath-orbit.jpg"><img src="media/korrath-orbit.jpg" alt="Korrath from orbit" loading="lazy"><div class="cap">Korrath from orbit</div></a>
@@ -676,11 +760,15 @@
           <tr><td>Q / E</td><td>Roll</td><td>F</td><td>Armor mode</td></tr>
           <tr><td>Shift / X</td><td>Boost / brake</td><td>C / Z</td><td>Blink / flip (Mk III)</td></tr>
           <tr><td>Space / LMB</td><td>Fire (guns and cannons)</td><td>RMB / V hold</td><td>Charged shot (Gun Mk III)</td></tr>
+          <tr><td>R</td><td>Launch a missile</td><td>B</td><td>Flares</td></tr>
+          <tr><td>K</td><td>Auto-aim on / off</td><td>Backspace</td><td>Skip a story lesson</td></tr>
           <tr><td>Tab</td><td>Hail a character or wingman</td><td>Y / N</td><td>Answer the channel</td></tr>
-          <tr><td>1 / 2 / 3</td><td>Chase / rear / free cam</td><td>M</td><td>3D system map</td></tr>
+          <tr><td>1 / 2 / 3</td><td>Chase / rear / free cam</td><td>M</td><td>Map: the system, or the planet</td></tr>
           <tr><td>E</td><td>Refit on the carrier pad</td><td>R</td><td>Respawn when stranded</td></tr>
           <tr><td>Esc</td><td>Pause menu: every screen</td><td>H</td><td>Controls overlay</td></tr>
-          <tr><td>Shipyard 1–8</td><td>Pick a part (same key: next mark)</td><td>C / V</td><td>Copy / paste a ship code</td></tr>
+          <tr><td>L</td><td>Land and step out</td><td>On foot: Space</td><td>Jump; hold for the jetpack</td></tr>
+          <tr><td>On foot: F</td><td>Speeder on / off</td><td>On foot: E</td><td>Talk, take a job, rob the bank</td></tr>
+          <tr><td>Shipyard 1–9</td><td>Pick a part (same key: next mark)</td><td>C / V</td><td>Copy / paste a ship code</td></tr>
         </table>
       </div>
     </div>
@@ -757,9 +845,9 @@
       <div class="eyebrow">Comms</div>
       <h2>Questions</h2>
       <div class="faq">
-        <details><summary>Is it really zero art assets?</summary><p>Yes. No textures, meshes, prefabs or audio files exist on disk, only code and three small shaders. Every hull plate, planet, storm, UI panel and laser sound is generated by code when the game starts. The repository is a few dozen C# files and one empty scene.</p></details>
+        <details><summary>Is it really zero art assets?</summary><p>Yes. No textures, meshes, prefabs or audio files exist on disk, only code and a handful of small shaders. Every hull plate, planet, storm, UI panel and laser sound is generated by code when the game starts. The repository is a few dozen C# files and one empty scene.</p></details>
         <details><summary>Do I need Steam to play?</summary><p>No. The game uses no Steam features; Steam will simply be one place to get it.</p></details>
-        <details><summary>Is there multiplayer?</summary><p>No. Starship Craft is a single-player game.</p></details>
+        <details><summary>Is there multiplayer?</summary><p>Yes, in the browser version. Choose <b>Play with friends</b>, then <b>Host a game</b>, and send your friends the six-character code or the link. Up to four of you share one free-flight sky: ships, hostiles, shots, and anything you knock down, on every world. The story, jobs and contracts stay your own. The host has to stay for the game to go on. Your browsers connect straight to each other, so friends can see each other's internet address: share codes only with people you know. A few strict school or office networks block this kind of connection.</p></details>
         <details><summary>What happens when my ship is destroyed?</summary><p>It isn't. Your core can't break. When the last engine is shot off you're stranded: guns and jets still work, so you can keep fighting from the hulk or respawn through the shipyard. Score and mission progress carry over. In the story, being stranded never fails a mission.</p></details>
         <details><summary>How does progression work? Can I get locked out of a mission?</summary><p>Kills, mining and mission clears pay XP and credits; your level decides what the shipyard sells. Placing a part spends credits, removing it refunds them, repairs are free, and Mk I basics cost nothing, so a flyable ship is always buildable. Mission cards quote a recommended power rating, but it's a warning, not a gate.</p></details>
         <details><summary>Can I share ship designs?</summary><p>Yes. Press C in the shipyard to copy your design as a short ship code, V to paste one. The same code saves your ship between sessions. Parts you haven't unlocked are clamped when you paste.</p></details>
@@ -780,7 +868,7 @@
           <dt>Developer</dt><dd>Ruey Day — solo, open source</dd>
           <dt>Genre</dt><dd>Space combat · block-based ship building · story campaign</dd>
           <dt>Platforms</dt><dd>Windows, macOS, Linux / Steam Deck; Android, iOS; browser</dd>
-          <dt>Players</dt><dd>1</dd>
+          <dt>Players</dt><dd>1, or up to 4 in free flight (browser version)</dd>
           <dt>Release</dt><dd>v1.0 in development · Steam release next</dd>
           <dt>Price</dt><dd>TBA</dd>
           <dt>Engine</dt><dd>Unity 2020.3, built-in render pipeline, everything generated at runtime</dd>
@@ -794,7 +882,7 @@
           <li>Design-is-physics ship building: thrust applied at each engine's mount, per-block damage, convex-hull collisions.</li>
           <li>A six-act story with a hailable cast, reactive dialogue, five consequential choices and two endings.</li>
           <li>One continuous system; dive through the clouds onto six looping worlds with their own terrain, weather, cities and ruins.</li>
-          <li>Progression with eight parts in three marks, Mk III active abilities, and a sky that scales with you.</li>
+          <li>Progression with nine parts in three marks, Mk III active abilities, and a sky that scales with you.</li>
           <li>Entirely procedural: zero textures, models or audio files.</li>
         </ul>
         <div class="links">
@@ -814,12 +902,12 @@
       <h2>By the numbers</h2>
       <div class="stats">
         <div class="panel stat"><div class="n">0</div><div class="l">art or audio assets</div></div>
-        <div class="panel stat"><div class="n">31</div><div class="l">C# scripts</div></div>
-        <div class="panel stat"><div class="n">13,548</div><div class="l">lines of code</div></div>
+        <div class="panel stat"><div class="n">68</div><div class="l">C# scripts</div></div>
+        <div class="panel stat"><div class="n">34,952</div><div class="l">lines of code</div></div>
         <div class="panel stat"><div class="n">42</div><div class="l">story missions</div></div>
-        <div class="panel stat"><div class="n">318</div><div class="l">lines of dialogue</div></div>
+        <div class="panel stat"><div class="n">351</div><div class="l">lines of dialogue</div></div>
         <div class="panel stat"><div class="n">6</div><div class="l">worlds, one sky</div></div>
-        <div class="panel stat"><div class="n">24</div><div class="l">parts in the catalogue</div></div>
+        <div class="panel stat"><div class="n">27</div><div class="l">parts in the catalogue</div></div>
       </div>
     </div>
   </section>
@@ -837,7 +925,14 @@
           <p>Planet surfaces rebuilt: rolling terrain that wraps with no edge, a curved horizon,
           cities, towns and ruins, real cloud decks, and a nose-down descent through them. A
           pause menu that reaches every screen, asteroid hits you can see and hear, and
-          distances in AU. Co-op has been retired: the game is single player.</p>
+          distances in AU. Then you could <b>get out of the ship</b>: walk, ride a speeder, fly a
+          (bad) jetpack, take one of thirty jobs, get repairs, rob a bank and outrun the law.
+          Jump gates between worlds, a map of every planet, ten ready-made ships, and
+          progress that saves in the browser. The worlds doubled in size, split into named
+          regions, and each got <b>its own architecture</b>. Buildings, bridges and the ground
+          can be <b>destroyed</b>. Ships gained a basic shield, homing missiles, flares and
+          auto-aim, and the story now walks through all of it. The old co-op made way for something simpler: in the browser, <b>host a game, share a code</b>, and up to four of you fly the same sky.</p>
+          <p>Then everything got <b>bigger and more detailed</b>: a 420-metre carrier with a hangar you can fly into, finer hulls, engines and guns, giant towers on every world's skyline, and deep space worth crossing: a split planetoid, a needle of ice, a broken dreadnought, and a river of stars behind it all.</p>
         </div>
         <div class="entry">
           <div class="stamp"><span class="v">v1.0</span> · 2026-10-21 </div>
@@ -965,6 +1060,52 @@
     f.onload = function () { f.contentWindow.focus(); };
     document.getElementById("play-frame").replaceChildren(f);
   });
+
+  // Gameplay clips: they run only while you can see them, and not at all for
+  // anyone who asked for less motion or less data. A click opens one large.
+  (function () {
+    var clips = Array.prototype.slice.call(document.querySelectorAll(".clip"));
+    var theater = document.getElementById("theater"), big = theater.querySelector("video");
+    var less = matchMedia("(prefers-reduced-motion: reduce)");
+    var seen = new Set();
+
+    function calm() { return less.matches || (navigator.connection && navigator.connection.saveData); }
+    function run() {
+      clips.forEach(function (c) {
+        var v = c.querySelector("video");
+        if (seen.has(c) && !calm() && !theater.open && !document.hidden) {
+          var p = v.play();
+          if (p) p.catch(function () {}); // paused again before it began, or not allowed: the poster stays
+        } else if (!v.paused) v.pause();
+      });
+    }
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); });
+        run();
+      }, { threshold: 0.35 });
+      clips.forEach(function (c) { io.observe(c); });
+    }
+    if (less.addEventListener) less.addEventListener("change", run);
+    document.addEventListener("visibilitychange", run);
+
+    clips.forEach(function (c) {
+      c.addEventListener("click", function (e) {
+        // Without <dialog>, or to open a new tab, the link itself is the video.
+        if (!theater.showModal || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        big.poster = c.querySelector("video").poster;
+        big.src = c.href;
+        theater.querySelector("span").textContent = c.textContent.trim();
+        theater.showModal();
+        run();
+        if (!calm()) big.play().catch(function () {});
+      });
+    });
+    theater.querySelector("button").addEventListener("click", function () { theater.close(); });
+    theater.addEventListener("click", function (e) { if (e.target === theater) theater.close(); });
+    theater.addEventListener("close", function () { big.pause(); big.removeAttribute("src"); big.load(); run(); });
+  })();
 
   // Starfield: slow-drifting, faintly twinkling — static under reduced motion.
   (function () {

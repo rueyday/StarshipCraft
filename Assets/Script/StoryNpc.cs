@@ -305,6 +305,7 @@ public static class NpcData
         bp.TryAdd(new Vector3Int(1, 0, -2), new BlockDef(BlockType.Gun, mk));
         bp.TryAdd(new Vector3Int(-1, 0, -2), new BlockDef(BlockType.Gun, mk));
         if (mk >= 2) bp.TryAdd(new Vector3Int(0, -1, 1), new BlockDef(BlockType.Shield, mk - 1));
+        if (mk >= 2) bp.TryAdd(new Vector3Int(0, -2, 0), new BlockDef(BlockType.Missile, mk - 1)); // on the centre line, or it flies crooked
         return bp;
     }
 
@@ -358,6 +359,8 @@ public static class NpcData
             bp.TryAdd(new Vector3Int(1, 1, -1),  new BlockDef(BlockType.Cannon, lo));
             bp.TryAdd(new Vector3Int(-1, 1, -1), new BlockDef(BlockType.Cannon, lo));
         }
+        bp.TryAdd(new Vector3Int(1, 1, 0),  new BlockDef(BlockType.Missile, lo));
+        bp.TryAdd(new Vector3Int(-1, 1, 0), new BlockDef(BlockType.Missile, lo));
         // Shield projectors on the dorsal line; reactors below.
         bp.TryAdd(new Vector3Int(0, 1, 0),  new BlockDef(BlockType.Shield, mk));
         bp.TryAdd(new Vector3Int(0, 1, -3), new BlockDef(BlockType.Shield, lo));

@@ -110,7 +110,7 @@ player still thinks this is a job.*
 ---
 
 ### I-1 · CUT LINE — *25 min*
-**Zone:** Space (Shatter Field) · **Objectives:** mine 6 asteroids → return to the carrier
+**Zone:** Space (Shatter Field) · **Objectives:** open the chart → mine 6 asteroids → return to the carrier
 
 > **MAB:** Hull's yours, Wrench. Don't get attached, we're selling it in a
 > month. Take it out to the Shatter Field and bring me back six rocks' worth
@@ -122,11 +122,14 @@ player still thinks this is a job.*
 > **MAB:** There. That's money. Five more and we eat this month.
 
 *(On completion)*
-> **MAB:** Deck's clear, bring it in. Slow. Under six metres a second or you
+> **MAB:** Deck's clear, bring it in. Slow. Under twenty kilometres an hour or you
 > buy the pad.
 
 **Design note:** teaches shipyard, launch, throttle, guns, radar, carrier
 landing. The only mission with no hostiles.
+
+*(Look at the chart)*
+> **MAB:** Chart first. Know where the rocks are before you're in them.
 
 ---
 
@@ -189,7 +192,7 @@ transitions; if it dies, the mission restarts at the last objective.
 ---
 
 ### I-5 · KORRATH RUN — *30 min*
-**Zone:** Korrath (surface) · **Objectives:** descend into Korrath → deliver the core to the listening array
+**Zone:** Korrath (surface) · **Objectives:** descend into Korrath → find the listening array → **land and step out** → carry the core to the array on foot → climb back aboard
 
 > **MAB:** The core's encrypted in something the Guild's never seen, and I
 > found exactly one person willing to look at it. A Choir listener. On
@@ -209,10 +212,21 @@ transitions; if it dies, the mission restarts at the last objective.
 > **ASH:** Like a hammer in a chapel. Set it down. I'm Seven-of-Ash. Ash is
 > fine.
 
+*(Set down by the array and step out)*
+> **ASH:** You brought it inside the cloud deck. Do you know what that
+> sounds like from the ground?
+> **ASH:** Like a hammer in a chapel. Set it down. Walk the rest.
+
+*(Carry the core to the array on foot)*
+> **MAB:** You've got legs, Wrench. I've seen them. Use them.
+
+*(Walk back and climb aboard)*
+> **ASH:** I'm Seven-of-Ash. Ash is fine. It's warm. Why is it warm?
+
 ---
 
 ### I-6 · THE LISTENER — *30 min*
-**Zone:** Korrath (surface) · **Objectives:** defend the array 3 min → destroy 6 hostiles
+**Zone:** Korrath (surface) · **Objectives:** defend the array 3 min → **knock down 3 jamming masts** → destroy 6 hostiles
 
 > **ASH:** The core is a flight recorder. Not from the dreadnought — the
 > dreadnought was only *carrying* it. It recorded a world.
@@ -230,10 +244,15 @@ transitions; if it dies, the mission restarts at the last objective.
 > **ASH:** You should go. And Wrench — that hull of yours. It rang. Badly, but
 > it rang. Remember that someone told you that.
 
+*(Knock down the raiders' jamming masts)*
+> **ASH:** They have put up masts. Three. They are shouting over my harp.
+> **MAB:** Then take them down. Things fall over if you shoot them enough,
+> Wrench. It's most of what I know.
+
 ---
 
 ### I-7 · CONSCRIPTION NOTICE — *35 min*
-**Zone:** Korrath → Space · **Objectives:** destroy 8 raiders → land at the carrier
+**Zone:** Korrath (sky, then town) → Space · **Objectives:** destroy 8 raiders → **get mended at the town garage** → climb out → land at the carrier
 
 > **MAB:** Wrench. Get back to the boat. Now.
 > **MAB:** The Concord's here. Not asking. There's a carrier sitting on our
@@ -257,6 +276,11 @@ transitions; if it dies, the mission restarts at the last objective.
 
 **ACT I ENDS.**
 
+*(Get patched up at the town garage)*
+> **MAB:** He can wait. There's a garage in town and they mend hulls for
+> nothing. Go and be mended.
+> **MAB:** They'll sell you a better shield too, if you're flush.
+
 ---
 
 # ACT II — THE ARDENT
@@ -268,10 +292,10 @@ the player what the Dominion actually crews its ships with.*
 ---
 
 ### II-1 · DECK OFFICER — *25 min*
-**Zone:** Space (carrier) · **Objectives:** land on the pad → destroy 5 target drones → land on the pad
+**Zone:** Space (carrier) · **Objectives:** land on the pad → destroy 5 target drones → **drop a set of flares** → land on the pad
 
 > **BODE:** Deckmaster Bode. I don't care where you learned to fly. On my deck
-> there are three rules: under six metres a second, nose to the chevrons, and
+> there are three rules: under twenty kilometres an hour, nose to the chevrons, and
 > when I say abort you abort.
 > **BODE:** Refit pad's the lit one. Put it down, and I'll tell you what your
 > ship is actually allowed to be.
@@ -280,6 +304,12 @@ the player what the Dominion actually crews its ships with.*
 > **BODE:** Better. Now: five drones off the bow. Kill them and come home. And
 > pilot — you build your own hull here. Concord doesn't issue airframes to
 > salvagers, it issues *materials*. Make something that doesn't embarrass me.
+
+*(Drop a set of flares)*
+> **BODE:** Now flares. One day a red light comes on and something's behind
+> you that doesn't miss.
+> **BODE:** Drop them early, or turn hard across it late. Do neither and
+> I'll be hosing out your cockpit.
 
 ---
 
@@ -314,7 +344,7 @@ the player what the Dominion actually crews its ships with.*
 ---
 
 ### II-4 · COLD YARD — *30 min*
-**Zone:** Vessa (surface) · **Objectives:** scan the lake site → destroy 8 saboteurs
+**Zone:** Vessa (surface) · **Objectives:** **take the jump gate to Vessa** → **ask someone in town** → scan the lake site → destroy 8 saboteurs
 
 > **BODE:** Vessa builds our hulls. Vessa's output is down forty percent and
 > nobody can say why, so you're going to go and look with your own eyes.
@@ -327,15 +357,37 @@ the player what the Dominion actually crews its ships with.*
 > **MAB:** Company on the surface — Wrench, they're *under* you, using the
 > storm. Get low.
 
+*(Take the jump gate off the bow to Vessa)*
+> **BODE:** Violet ring off the bow. Fly into it, tell it Vessa. Beats an
+> hour of looking at nothing.
+
+*(Ask someone in town what they've heard)*
+> **BODE:** Yard managers lie to me. Get out and talk to somebody who
+> carries things for a living.
+
+*(Back aboard)*
+> **MAB:** Knocking, under the lake, at night. That's what they're all
+> saying. Go and look.
+
 ---
 
 ### II-5 · ICE RUN — *30 min*
-**Zone:** Vessa (surface) · **Objectives:** escort the hauler *Grindstone* → survive 3 min
+**Zone:** Vessa (surface) · **Objectives:** land → **ride the speeder to the beacon** → call the ship → escort the hauler *Grindstone* → survive 3 min
 
 > **BODE:** Ore hauler *Grindstone*, full load, no escort until you. Get her
 > out of the storm belt.
 > **MAB:** Slow, fat and loud. Reminds me of the *Patience*. Try to keep this
 > one too.
+
+*(Set down and step out)*
+> **GRINDSTONE:** Our beacon's iced over. Somebody has to go and kick it.
+> There's no room to land by it.
+
+*(Ride the speeder out to the beacon)*
+> **MAB:** There's a speeder folded in your hold. I built it. It pulls left.
+
+*(Call the ship and climb aboard)*
+> **GRINDSTONE:** Beacon's lit. We see it. Coming to you, pilot.
 
 ---
 
@@ -401,13 +453,23 @@ its four active abilities for the rest of the campaign.*
 ---
 
 ### III-1 · FOUNDRY LIGHT — *30 min*
-**Zone:** Titanhold (surface) · **Objectives:** destroy 10 supply hulls in the dust storm
+**Zone:** Titanhold (surface) · **Objectives:** **cut the supply railway** → **burn 5 fuel tanks** → destroy 10 supply hulls in the dust storm
 
 > **VYRN:** Under the ring, in the storm, the Foundry runs its surface line.
 > The dust is the only reason a strike is possible — they can't see you
 > either.
 > **BODE:** Sand'll scour your emitters. Come back with something to fix and
 > I'll fix it. Come back with nothing to fix and I'll worry.
+
+*(Cut the supply railway)*
+> **VYRN:** Everything they build goes out by rail. Drop a pylon and the
+> span goes with it.
+> **MAB:** I've loaded you breaching rounds. Any gun you've got will do it.
+> **BODE:** And they carry missiles down here. You'll hear the lock. Flares,
+> then turn.
+
+*(Burn the fuel depot)*
+> **BODE:** Five tanks. Don't be close to the fifth.
 
 ---
 
@@ -461,7 +523,7 @@ turns up in V-1, and what Nine says to you for the rest of the war.*
 ---
 
 ### III-4 · ASHFALL — *30 min*
-**Zone:** Emberfall (surface) · **Objectives:** reach the last shrine → escort Ash to the cloud top
+**Zone:** Emberfall (surface) · **Objectives:** reach the last shrine → **cross the hot ground by jetpack** → fetch Sixth of Cinder on foot → escort Ash to the cloud top
 
 > **ASH:** There was a listener who wouldn't leave. Sixth of Cinder. He's been
 > down there four years in a shrine with an oxygen plant and a harp.
@@ -472,6 +534,14 @@ turns up in V-1, and what Nine says to you for the rest of the war.*
 > **ASH:** …He's here. He's been transcribing the silence. Four years of
 > notation and every page is empty staves, dated.
 > **ASH:** Get us up. Both of us. Please.
+
+*(Land, step out and try the jetpack)*
+> **ASH:** The ground here burns through boots. There's a pack on your suit.
+> Go over it, not across it.
+
+*(Bring him back to the ship)*
+> **ASH:** He's been transcribing the silence. Four years of notation and
+> every page is empty staves, dated.
 
 ---
 
@@ -522,7 +592,7 @@ save file. The next mission is the tutorial for it.
 ---
 
 ### III-7 · NINTH FOUNDRY — *40 min*
-**Zone:** Space (Titanhold ring) → Titanhold (surface) · **Objectives:** cross the ring → destroy 12 hostiles → descend → destroy the **Foundry battery** (a capital hull: engines, shields, plate, cannons, all shootable) under its guard
+**Zone:** Space (Titanhold ring) → Titanhold (surface) · **Objectives:** cross the ring → destroy 12 hostiles → descend → destroy the **Foundry battery** (a capital hull: engines, shields, plate, cannons, all shootable) under its guard → **bring down the 4 stacks**
 
 > *(At the battery)* **BODE:** That's not a gun line, that's a ship that forgot
 > to leave. Engines first, then the plate, then the battery.
@@ -544,6 +614,10 @@ save file. The next mission is the tutorial for it.
 > sick.
 
 **ACT III ENDS.**
+
+*(Bring down the Foundry's stacks)*
+> **VYRN:** The guns are out. Now the furnaces. Four stacks. Put them on the
+> ground.
 
 ---
 
@@ -576,7 +650,7 @@ ordered to help.*
 ---
 
 ### IV-2 · THE SINGING FLOOR — *30 min*
-**Zone:** Lumen Vash (surface) · **Objectives:** scan four resonance nodes in sequence
+**Zone:** Lumen Vash (surface) · **Objectives:** scan four resonance nodes in sequence → land and stand on the floor
 
 > **ORRIN:** I am Orrin Kell, First Voice. You are the salvager with the loud
 > hull. Ash has told me things about you that are not in your file, which is
@@ -588,6 +662,10 @@ ordered to help.*
 > **ORRIN:** Your hull is honest. Badly balanced, thrust off the mass line,
 > and honest. The floor heard a shipwright, not a soldier.
 > **ORRIN:** Good. A soldier would be no use to me at all.
+
+*(Land, and stand on the floor yourself)*
+> **ORRIN:** Now without the ship. Put your feet on it. It will not mind the
+> boots.
 
 ---
 
@@ -727,7 +805,7 @@ four acts of storms, the absence is the set piece.*
 ---
 
 ### V-2 · UMBRA VASH — *30 min*
-**Zone:** Umbra Vash (surface) · **Objectives:** descend to the surface → reach the first marker
+**Zone:** Umbra Vash (surface) · **Objectives:** descend to the surface → reach the first marker → land → **walk to the standing stone** → climb back aboard
 
 > **ORRIN:** You will feel it before your instruments say anything. Umbra Vash
 > is heavy — nearly twice Lumen's pull — and it has no weather.
@@ -740,10 +818,17 @@ four acts of storms, the absence is the set piece.*
 > channel's live.
 > **MAB:** Right. Right. It's just quiet. It's just a quiet planet.
 
+*(Walk to the standing stone)*
+> **ORRIN:** Out of the ship. There is a stone. Every First Voice has walked
+> to it, and none of us has said a word there.
+
+*(Back aboard)*
+> **MAB:** I could hear your boots. That's all there was. Just your boots.
+
 ---
 
 ### V-3 · THE INSTRUMENT — *35 min*
-**Zone:** Umbra Vash (surface) · **Objectives:** scan three sites → destroy 8 guards → withdraw
+**Zone:** Umbra Vash (surface) · **Objectives:** scan three sites → **blast the ground open** → destroy 8 guards → withdraw
 
 > **ORRIN:** Find it. It will not look like a weapon. It will look like a
 > instrument, because that is what it is — the Dominion only supplied the
@@ -754,6 +839,9 @@ four acts of storms, the absence is the set piece.*
 > I have a word for.
 > **ORRIN:** It has been on this world for four hundred years, and it is still
 > playing. That is why Umbra Vash never came back. It was never switched off.
+
+*(Blast it out of the ground)*
+> **MAB:** Most of it's buried. You've got guns. Dig.
 
 ---
 
@@ -783,12 +871,19 @@ four acts of storms, the absence is the set piece.*
 ---
 
 ### V-5 · OLD WRENCH — *30 min*
-**Zone:** Space (The Graveyard) · **Objectives:** retrieve the yard tools → survive 3 min → return
+**Zone:** Space (The Graveyard) · **Objectives:** **rob the Korrath bank of the yard's own money** and lose the law → retrieve the yard tools → survive 3 min → return
 
 > **MAB:** If we're going to build a fleet out of scrap, I need my own tools,
 > and my own tools are in a locker on a dreadnought with a beacon that has
 > been telling the Foundry where we are for four years.
 > **MAB:** So this is going to be loud.
+
+*(Take the yard's money back from the bank)*
+> **MAB:** Walk in, crack it, walk out. Then lose whoever comes. I never
+> thought I'd say that to you.
+
+*(Back aboard)*
+> **MAB:** Thirty years of invoices, paid. Don't tell Ash.
 
 ---
 
@@ -875,7 +970,7 @@ to do the thing nobody has ever done — put a voice back.*
 ---
 
 ### VI-2 · TITANHOLD FALLS — *40 min*
-**Zone:** Titanhold (ring → surface) · **Objectives:** cross the ring → destroy 15 hostiles → destroy the vat line
+**Zone:** Titanhold (ring → surface) · **Objectives:** cross the ring → destroy 15 hostiles → **bring down the 8 vats**
 
 > **IRETH:** The vats are on the surface line, under the storm. If we destroy
 > the line, no more batches. Ever.
@@ -888,6 +983,9 @@ to do the thing nobody has ever done — put a voice back.*
 > **MAB:** Kid —
 > **NINE:** I am flying the strike. I have thought about it for the whole
 > approach, which is longer than anyone thought about making me.
+
+*(Bring down the vat line)*
+> **NINE:** That is where I am from. Eight tanks. Please be quick.
 
 ---
 
@@ -939,7 +1037,7 @@ to do the thing nobody has ever done — put a voice back.*
 ---
 
 ### VI-5 · THE QUIET MADE LOUD — *40 min*
-**Zone:** Umbra Vash (surface) · **Objectives:** destroy the Instrument's anchors (4 if `IRETH_TRUSTED`, else 6) → destroy 12 guards → **bring down Kast's flagship** (three projectors, two reactors: the heaviest hull in the game) → destroy the Instrument
+**Zone:** Umbra Vash (surface) · **Objectives:** destroy the Instrument's anchors (4 if `IRETH_TRUSTED`, else 6) → destroy 8 guards → **bring down Kast's flagship** (three projectors, two reactors: the heaviest hull in the game) → destroy the Instrument
 
 > *(The flagship)* **KAST:** My flagship, shipwright. Three projectors, two
 > reactors, and a crew I will not have to replace.
@@ -981,7 +1079,7 @@ to do the thing nobody has ever done — put a voice back.*
 ---
 
 ### VI-6 · ONE WORLD SINGS — *40 min*
-**Zone:** Lumen Vash · **Objectives:** hold the sky 6 min → destroy 20 hostiles → survive the tide
+**Zone:** Lumen Vash · **Objectives:** hold the sky 6 min → destroy 14 hostiles → survive the tide
 
 > **ORRIN:** Kast's last instrument is over Lumen Vash and it is already
 > playing. The Choir is going to try to re-tune a world while it is being
@@ -1045,7 +1143,7 @@ can't be rebuilt. (sets `BROKE_INSTRUMENT`)*
 > *(otherwise)* **NINE:** I am going back to the Spindle. Five of us. We are
 > going to find out what a batch does when nobody is shooting at it.
 
-> **MAB:** Come home. Slow. Under six metres a second.
+> **MAB:** Come home. Slow. Under twenty an hour.
 > **MAB:** Then we're going to open the yard back up, and this time it's
 > going to have both our names on it, spelled right.
 > *(`KEPT_INSTRUMENT`)* **MAB:** And a third line under them, small, for the day
@@ -1130,12 +1228,14 @@ clears them with everything else.
 
 | Piece | Status |
 |---|---|
-| All 6 acts / 42 missions, 127 objectives, 313 comms lines (incl. hail topics and barks) | **Implemented as data** — `StoryData.cs`, `StoryNpc.cs` |
+| All 6 acts / 42 missions, 155 objectives, 351 comms lines (incl. hail topics and barks) | **Implemented as data** — `StoryData.cs`, `StoryNpc.cs` |
 | Interactive cast: hail posts, companion ship (Nine), 26 hail topics, 15 reactive barks, wingman orders | **Implemented** — `StoryNpc.cs` data, `Campaign.cs` runtime |
 | Five choices with gameplay consequences (`IfFlag` deltas, `?FLAG:`/`!FLAG:` lines) | **Implemented** — see §6 |
 | Progression: mission pay (XP + credits), enemy hardware tier by act (I–II Mk I, III–IV Mk II + shields, V–VI Mk III + cannons/reactors), recommended power per mission | **Implemented** — `Progression.cs`, `StoryData.RecommendedPower`, `Campaign.EnemyTier`. The validator proves mission pay alone unlocks Mk III before III-5 and every recommended power is reachable |
 | Mission runner: objective state machine, comms queue, HUD, markers | **Implemented** — `Campaign.cs` |
-| Objective kinds: Goto, Kill, Survive, Escort, Land, Scan, Defend, Mine, Retrieve | **Implemented** |
+| Objective kinds: Goto, Kill, Survive, Escort, Land, Scan, Defend, Mine, Retrieve, **Raze** (bring down a `StoryRig`), **Do** (one thing done by hand) | **Implemented** |
+| Every feature met inside the story: chart, auto-aim, basic shield, landing, walking, garage, flares, jump gate, townsfolk, speeder, jetpack, cutting the railway, demolition, digging, the bank | **Implemented** — `StoryData.Deeds`, `Campaign.Doing`; any step can be skipped after half a minute |
+| Missiles: the Legion carries them from Act III; flares are taught in II-1 | **Implemented** — `Missile.cs`, `NPCController.Missiles` |
 | Menu → STORY → act/mission select, per-act save, resume | **Implemented** — PlayerPrefs key `campaign` |
 | Mk III tier + 4 active abilities (blink / flip / charge / reactive) | **Implemented**; unlocked by mission III-5 |
 | Lumen Vash (aurora weather, inverting cloud band) | **Implemented** |
@@ -1170,6 +1270,12 @@ Unity: `Tools/headless/run.sh` (the rules live in `Tools/headless/Validate.cs`).
    the profile level that sells Mk III hull/engine/jets/gun/armor by the
    mission after III-5, every mission's recommended power must be reachable
    with parts unlocked by then, and unlock levels and prices rise with mark.
+7. **Everything a `Do` can ask for is used, and possible where it is asked**:
+   nothing on foot in space or with hostiles about, and no flying objective
+   straight after one on foot without a "back aboard" between them.
+8. **A `Raze` names a rig that breaks.** During one, any gun will do it (Mab's
+   breaching rounds), so an under-armed ship can't get stuck.
+
 Also note that "climb out to open space" objectives have the same shape as "fly
 to planet X" — zone `SPACE`, anchor = a planet — so `Campaign` only treats being
 *inside* the anchor as arrival when the previous stage was in space. And the

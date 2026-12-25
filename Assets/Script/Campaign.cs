@@ -155,6 +155,9 @@ public class Campaign : MonoBehaviour
         PlayerPrefs.Save();
     }
 
+    // PlayerPrefs was rewritten underneath us (SaveGame).
+    public static void Reload() { flags = null; }
+
     static HashSet<string> Flags
     {
         get
@@ -175,6 +178,20 @@ public class Campaign : MonoBehaviour
     {
         if (flag.Length == 0 || Flags.Contains(flag)) return;
         Flags.Add(flag);
+        SaveFlags();
+    }
+
+    // A flag that carries a value after its key ("SEEN:Korrath:" + "3F"): "" if unset.
+    public static string FlagWith(string key)
+    {
+        foreach (var f in Flags) if (f.StartsWith(key, System.StringComparison.Ordinal)) return f.Substring(key.Length);
+        return "";
+    }
+
+    public static void SwapFlag(string key, string value)
+    {
+        Flags.RemoveWhere(f => f.StartsWith(key, System.StringComparison.Ordinal));
+        Flags.Add(key + value);
         SaveFlags();
     }
 
@@ -250,6 +267,9 @@ public class Campaign : MonoBehaviour
         stage = 0;
         stageTimer = 0f;
         killCount = mineCount = 0;
+        deed = skipAsked = false;
+        doT = 0f;
+        ClearRigs();
         complete = false;
         completeT = 0f;
         comms.Clear();
@@ -281,6 +301,7 @@ public class Campaign : MonoBehaviour
         comms.Clear();
         commsLine = "";
         ClearNpcs();
+        ClearRigs();
         ClearChoice();
         if (bossShip != null) Destroy(bossShip.gameObject);
         bossShip = null;
@@ -372,6 +393,108 @@ public class Campaign : MonoBehaviour
         bossShip = null; // respawns with full hull when the stage restarts
     }
 
+    // ── Things to do and things to break ─────────────────────────────────────
+
+    // A lesson (ObjKind.Do) finishes when the pilot does the thing. Some of it
+    // can be seen (on foot, at the marker); the rest is reported through Did.
+    bool deed, skipAsked;
+    float doT;
+    const float SkipAfter = 30f;
+
+    public static void Did(string act) { if (Asks(act)) Instance.deed = true; }
+
+    public static bool Asks(string act)
+    {
+        var o = Instance != null && Instance.Active && !Instance.complete ? Instance.Stage : null;
+        return o != null && o.kind == ObjKind.Do && o.act == act;
+    }
+
+    // Any gun will bring down what this stage wants down.
+    public static bool Breaching
+    {
+        get
+        {
+            var o = Instance != null && Instance.Active && !Instance.complete ? Instance.Stage : null;
+            return o != null && (o.kind == ObjKind.Raze || o.kind == ObjKind.Do && o.act == "CUT");
+        }
+    }
+    public static bool Digging => Asks("DIG");
+
+    bool Doing(GameManager gm, Objective o, bool near)
+    {
+        var foot = gm.Foot;
+        bool out_ = foot != null && foot.Outside;
+        switch (o.act)
+        {
+            case "MAP":   return gm.MapShown;
+            case "GATE":  return deed || gm.ZoneName != "SPACE"; // or flew it the long way
+            case "OUT":   return out_;
+            case "WALK":  return out_ && !foot.Riding && near;
+            case "BIKE":  return out_ && foot.Riding && near;
+            case "JET":   return out_ && !foot.Riding && foot.Height > 9f;
+            case "BOARD": return foot == null;
+            default:      return deed;
+        }
+    }
+
+    static string How(string act)
+    {
+        bool touch = TouchControls.Enabled;
+        switch (act)
+        {
+            case "MAP":    return touch ? "Tap MAP" : "M  —  open the map";
+            case "GATE":   return "Fly into the ring, pick a world";
+            case "OUT":    return touch ? "Fly low, tap LAND" : "Fly low, then L to land";
+            case "WALK":   return touch ? "Land, then walk to the mark" : "L to land, then walk to the mark";
+            case "BIKE":   return touch ? "On foot: tap SPEEDER, ride there" : "On foot: F for the speeder";
+            case "JET":    return touch ? "On foot: hold JET" : "On foot: hold Space to fly";
+            case "BOARD":  return touch ? "CALL SHIP, then BOARD" : "R calls the ship, E boards";
+            case "TALK":   return touch ? "Land, walk up, tap TALK" : "Land, walk up to someone, E";
+            case "GARAGE": return touch ? "Land, walk to the garage door" : "Walk to the garage door, press 1";
+            case "ROB":    return touch ? "Walk to the bank, tap ROB" : "Walk to the bank, E, then get away";
+            case "CUT":    return "Shoot a pylon until it falls";
+            case "FLARE":  return touch ? "Tap FLR" : "B  —  drop flares";
+            case "DIG":    return "Shoot the open ground";
+            default:       return "";
+        }
+    }
+
+    // Everything this mission builds in the zone we are in, once each. Only the
+    // piece the stage is about can be hurt.
+    readonly Dictionary<string, StoryRig> rigs = new Dictionary<string, StoryRig>();
+
+    void TickRigs(GameManager gm)
+    {
+        if (gm.Surface == null) return;
+        var now = Stage;
+        foreach (var o in Current.objectives)
+        {
+            if (o.rig.Length == 0 || o.zone != gm.ZoneName) continue;
+            StoryRig r;
+            if (!rigs.TryGetValue(o.rig, out r) || r == null)
+                rigs[o.rig] = r = StoryRig.Raise(o.rig, RigParts(o.rig), gm.Surface, o.offset);
+            r.Walls.Shut = now == null || now.kind != ObjKind.Raze || now.rig != o.rig;
+        }
+    }
+
+    int RigParts(string rig)
+    {
+        foreach (var o in Current.objectives) if (o.rig == rig && o.kind == ObjKind.Raze) return EffCount(o);
+        return 1;
+    }
+
+    StoryRig RigOf(Objective o)
+    {
+        StoryRig r;
+        return o.rig.Length > 0 && rigs.TryGetValue(o.rig, out r) ? r : null;
+    }
+
+    void ClearRigs()
+    {
+        foreach (var r in rigs.Values) if (r != null) Destroy(r.gameObject);
+        rigs.Clear();
+    }
+
     // ── Per-frame ────────────────────────────────────────────────────────────
 
     public void Tick()
@@ -403,6 +526,27 @@ public class Campaign : MonoBehaviour
         var o = Stage;
         if (o == null) { CompleteMission(); return; }
 
+        TickRigs(gm);
+        Vector3 me = gm.Focus.position;
+        Vector3 marker;
+        bool near = false, marked = TryMarker(o, out marker);
+        if (marked)
+        {
+            Vector3 gap = me - marker;
+            if (o.kind == ObjKind.Do) gap.y = 0f; // the mark hangs over your head
+            near = gap.magnitude <= o.radius;
+        }
+
+        if (o.kind == ObjKind.Do)
+        {
+            bool here = InStageZone(o);
+            if (here) doT += Time.deltaTime;
+            bool skip = doT > SkipAfter && (skipAsked || Input.GetKeyDown(KeyCode.Backspace));
+            skipAsked = false;
+            if (skip || (here || deed || o.act == "GATE") && !gm.InTransit && Doing(gm, o, near)) NextStage();
+            return;
+        }
+
         // Out of the objective's zone: nothing progresses. The HUD says where.
         if (!InStageZone(o))
         {
@@ -419,11 +563,6 @@ public class Campaign : MonoBehaviour
             return;
         }
 
-        Vector3 me = gm.PlayerShip.transform.position;
-        bool near = false;
-        Vector3 marker;
-        if (TryMarker(o, out marker)) near = (me - marker).magnitude <= o.radius;
-
         switch (o.kind)
         {
             case ObjKind.Goto:
@@ -432,6 +571,11 @@ public class Campaign : MonoBehaviour
 
             case ObjKind.Kill:
                 if (killCount >= EffCount(o)) NextStage();
+                break;
+
+            case ObjKind.Raze:
+                var rig = RigOf(o);
+                if (rig != null && rig.Down >= EffCount(o)) NextStage();
                 break;
 
             case ObjKind.Mine:
@@ -541,7 +685,8 @@ public class Campaign : MonoBehaviour
     void NextStage()
     {
         stage++;
-        stageTimer = 0f;
+        stageTimer = doT = 0f;
+        deed = skipAsked = false;
         killCount = mineCount = 0;
         ClearMissionShips();
 
@@ -678,6 +823,8 @@ public class Campaign : MonoBehaviour
         ApplyStagePopulation();
         AnnounceStage(); // the objective names the boss; no second banner
         bossShip = null;
+        // You are about to be on foot: whoever is left breaks off.
+        if (Stage != null && Stage.kind == ObjKind.Do && EffEnemies(Stage) == 0) GameManager.Instance.SendHostilesHome();
         SpawnBoss(false);
     }
     public void OnAsteroidMined() { if (Active && !complete) mineCount++; }
@@ -737,7 +884,7 @@ public class Campaign : MonoBehaviour
         hailNpc = null;
         hailWing = null;
         var me = gm.PlayerShip;
-        if (me == null || choiceShown) { hailRequested = false; return; }
+        if (me == null || choiceShown || gm.Foot != null) { hailRequested = false; return; }
         Vector3 p = me.transform.position;
 
         // The story cast first, then any ordinary wingman.
@@ -1015,15 +1162,30 @@ public class Campaign : MonoBehaviour
 
         bool needsMarker = o.kind == ObjKind.Goto || o.kind == ObjKind.Scan ||
                            o.kind == ObjKind.Defend || o.kind == ObjKind.Retrieve ||
-                           o.kind == ObjKind.Escort;
+                           o.kind == ObjKind.Escort || o.kind == ObjKind.Raze;
         if (!needsMarker && o.anchor.Length == 0) return false;
 
         // Inside a world, every marker hangs off the surface centre, lifted onto
         // the terrain, at whichever copy of the loop is nearest the player.
         if (gm.Surface != null && o.zone != "SPACE")
         {
-            pos = gm.Surface.Place(o.offset);
-            if (gm.PlayerShip != null) pos = gm.Surface.Nearest(pos, gm.PlayerShip.transform.position);
+            Vector3 me = gm.Focus != null ? gm.Focus.position : gm.Surface.Center;
+            var rig = RigOf(o);
+            if (rig != null) { pos = rig.Target(me); return true; }
+            if (o.anchor == "RAIL" && gm.Surface.Rail != null)
+            {
+                if (Time.time - railAt > 1f) { railAt = Time.time; rail = gm.Surface.Rail.Closest(me); }
+                pos = rail;
+                return true;
+            }
+            var town = gm.Surface.Capital;
+            if (town != null && (o.anchor == "GARAGE" || o.anchor == "BANK" || o.anchor == "TOWN"))
+            {
+                pos = o.anchor == "GARAGE" && town.HasGarage ? town.GarageDoor : o.anchor == "BANK" && town.HasBank ? town.BankDoor : town.transform.position;
+                pos = gm.Surface.Nearest(pos + Vector3.up * 3f, me);
+                return true;
+            }
+            pos = gm.Surface.Nearest(gm.Surface.Place(o.offset), me);
             return true;
         }
 
@@ -1032,6 +1194,9 @@ public class Campaign : MonoBehaviour
         pos = anchor + o.offset;
         return true;
     }
+
+    Vector3 rail;
+    float railAt = -9f;
 
     bool ResolveAnchor(string name, out Vector3 pos)
     {
@@ -1043,6 +1208,13 @@ public class Campaign : MonoBehaviour
         {
             if (gm.PlayerShip == null) return false;
             pos = gm.PlayerShip.transform.position;
+            return true;
+        }
+        if (name == "GATE")
+        {
+            var g = gm.PlayerShip != null ? gm.NearestGate(gm.PlayerShip.transform.position) : null;
+            if (g == null) return false;
+            pos = g.transform.position;
             return true;
         }
         if (name == "CARRIER")
@@ -1067,7 +1239,7 @@ public class Campaign : MonoBehaviour
         Vector3 marker;
         if (o != null && gm.PlayerShip != null && TryMarker(o, out marker))
         {
-            float range = (marker - gm.PlayerShip.transform.position).magnitude;
+            float range = (marker - gm.Focus.position).magnitude;
             hudRange = gm.DistanceText(range);
         }
         else hudRange = "";
@@ -1116,6 +1288,12 @@ public class Campaign : MonoBehaviour
             GUI.Label(new Rect(22f, cy + 48f, 310f, 44f), o.text, small);
             small.normal.textColor = new Color(0.45f, 0.95f, 1f);
             GUI.Label(new Rect(22f, cy + 86f, 310f, 24f), hudProgress, HudSkin.Label);
+            // Nobody gets stuck in a lesson.
+            if (o.kind == ObjKind.Do && doT > SkipAfter)
+            {
+                if (TouchControls.Enabled) { if (GUI.Button(new Rect(350f, cy, 80f, 36f), "SKIP", GUI.skin.button)) skipAsked = true; }
+                else { panel(new Rect(10f, cy + 116f, 330f, 30f)); GUI.Label(new Rect(22f, cy + 120f, 310f, 24f), "Backspace  —  skip this step", HudSkin.Label); }
+            }
         }
 
         // Objective marker in the world, with range.
@@ -1220,12 +1398,16 @@ public class Campaign : MonoBehaviour
                 return o.boss.Length > 0
                     ? (bossShip != null ? "Hull  " + Mathf.RoundToInt(Boss01 * 100f) + "%" : "Closing")
                     : "Destroyed  " + killCount + " / " + EffCount(o);
+            case ObjKind.Do:       return InStageZone(o) ? How(o.act) : "Travel to " + o.zone;
+            case ObjKind.Raze:
+                var rig = RigOf(o);
+                return rig == null ? "Travel to " + o.zone : "Down  " + Mathf.Min(rig.Down, EffCount(o)) + " / " + EffCount(o);
             case ObjKind.Mine:     return "Broken  " + mineCount + " / " + EffCount(o);
             case ObjKind.Survive:  return "Hold  " + Mathf.Max(0f, o.time - stageTimer).ToString("0") + "s";
             case ObjKind.Defend:   return "On station  " + stageTimer.ToString("0") + " / " + o.time.ToString("0") + "s";
             case ObjKind.Scan:
             case ObjKind.Retrieve: return "Reading  " + Mathf.RoundToInt(Mathf.Clamp01(stageTimer / Mathf.Max(1f, o.time)) * 100f) + "%";
-            case ObjKind.Land:     return "Under 6 m/s on the pad";
+            case ObjKind.Land:     return "Under 20 km/h on the pad";
             case ObjKind.Escort:   return missionShips.Count > 0 ? "Keep her alive" : "Forming up";
             default:               return InStageZone(o) ? "" : "Travel to " + o.zone;
         }

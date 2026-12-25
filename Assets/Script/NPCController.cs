@@ -31,13 +31,50 @@ public class NPCController : MonoBehaviour
     const float FireRange      = 75f;
     const float FireCone       = 10f;   // degrees
 
+    // Missiles: hold you in the cone long enough and one comes. The player hears
+    // the lock first. Never more than two after the same ship.
+    const float MissileMin = 75f, MissileMax = 420f, LockTime = 1.6f;
+    const float MissileCone = 45f; // wide: the nose is on the lead point for the guns, not on the target
+    float lockT, missileT = 1f, flareCheck;
+    static float lastAtPlayer;
+
+    void Missiles(float dt, float dist)
+    {
+        missileT -= dt;
+        flareCheck -= dt;
+        float close;
+        if (flareCheck <= 0f && Missile.After(ship, out close) != null && close < 130f)
+        {
+            flareCheck = 1.2f; // one chance per approach, better with skill
+            if (Random.value < 0.3f * Skill) ship.DropFlares();
+        }
+        if (!ship.HasMissiles || missileT > 0f) return;
+        bool held = dist > MissileMin && dist < MissileMax && Vector3.Angle(transform.forward, target.transform.position - transform.position) < MissileCone;
+        lockT = held ? lockT + dt : 0f;
+        if (!held) return;
+        var gm = GameManager.Instance;
+        bool atPlayer = gm != null && target == gm.PlayerShip;
+        if (atPlayer && Time.time - lastAtPlayer < 9f) { lockT = 0f; return; } // one worry at a time
+        if (atPlayer) gm.OnLocked();
+        if (lockT < LockTime) return;
+        lockT = 0f;
+        int after = 0;
+        foreach (var m in Missile.Live) if (m != null && m.Target == target && !m.Lured) after++;
+        if (after >= 2 || !ship.TryMissile(target)) return;
+        missileT = Random.Range(7f, 12f);
+        if (atPlayer) lastAtPlayer = Time.time;
+    }
+
     enum Mode { Attack, BreakOff }
     Mode mode;
     float modeT;          // BreakOff: time left. Attack: time before another break is allowed.
     Vector3 breakDir;
+    bool opening;
     float jinkT, jinkSign;
     float errT;
     Vector3 aimErr;
+
+    static float Skill => GameManager.Instance != null ? GameManager.Instance.NpcSkill : GameSettings.npcSkill;
 
     void Awake()
     {
@@ -102,14 +139,15 @@ public class NPCController : MonoBehaviour
 
     void Engage(float dt)
     {
-        float skill = GameSettings.npcSkill;
+        float skill = Skill;
         Vector3 myPos = transform.position;
         Vector3 targetPos = target.transform.position;
         Vector3 relPos = targetPos - myPos;
         float dist = relPos.magnitude;
         Vector3 myVel = ship.Body.isKinematic ? Vector3.zero : ship.Body.velocity;
-        Vector3 tVel = target.Body.isKinematic ? Vector3.zero : target.Body.velocity;
+        Vector3 tVel = Targeting.Moving(target);
         Vector3 relVel = tVel - myVel;
+        Missiles(dt, dist);
 
         // Where a bolt fired now would meet them: bolts inherit the shooter's
         // velocity, so only relative motion matters (same as the player's reticle).
@@ -121,7 +159,7 @@ public class NPCController : MonoBehaviour
         // Skill 1 misses a moving target fairly often; skill 2 rarely does.
         errT -= dt;
         if (errT <= 0f) { errT = 0.9f; aimErr = Random.insideUnitSphere; }
-        aim += aimErr * dist * 0.04f * Mathf.Clamp(1.9f - skill, 0.15f, 1.5f);
+        aim += aimErr * dist * 0.06f * Mathf.Clamp(1.9f - skill, 0.15f, 1.5f);
 
         if (Capital)
         {
@@ -133,11 +171,16 @@ public class NPCController : MonoBehaviour
         modeT -= dt;
         if (mode == Mode.BreakOff)
         {
+            if (opening && dist > MissileMin * 2f) modeT = 0f;
             if (modeT > 0f) { Steer(myPos + breakDir * 80f, 0f, 0f, true, 0f); return; }
+            opening = false;
             mode = Mode.Attack;
             modeT = 1.5f; // at least this long on the attack before another break
         }
-        else if (dist < BreakRange && modeT <= 0f)
+        // Closing fast needs more room than closing slowly: aimed true, an attack
+        // run is a collision course.
+        else if (modeT <= 0f && (dist < BreakRange || dist < MissileMin && ship.HasMissiles && missileT <= 0f)
+              || dist < 90f && dist < -Vector3.Dot(relVel, relPos) / Mathf.Max(dist, 0.01f) * 0.8f)
         {
             // Too close to turn inside them: slash past to one side and extend.
             Vector3 to = relPos / Mathf.Max(dist, 0.01f);
@@ -154,7 +197,9 @@ public class NPCController : MonoBehaviour
                 breakDir.Normalize();
             }
             mode = Mode.BreakOff;
-            modeT = Random.Range(1.3f, 2.2f);
+            // A missile wants room: a loaded launcher runs further out before turning.
+            opening = ship.HasMissiles && missileT < 2f;
+            modeT = opening ? 4.5f : Random.Range(1.3f, 2.2f);
             Steer(myPos + breakDir * 80f, 0f, 0f, true, 0f);
             return;
         }
@@ -196,7 +241,7 @@ public class NPCController : MonoBehaviour
     // the heading (a break-off must keep its speed through the turn).
     void Steer(Vector3 worldAim, float thrustBeyond, float brakeWithin, bool hardBurn, float roll)
     {
-        float skill = GameSettings.npcSkill;
+        float skill = Skill;
         // Hills and rooftops: low and close to one, aim over it first.
         var world = GameManager.Instance != null ? GameManager.Instance.Surface : null;
         if (world != null)

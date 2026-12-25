@@ -11,10 +11,13 @@ using UnityEngine;
 //   "CARRIER" · "SHATTER FIELD" · "THE SPINDLE" · "THE GRAVEYARD"
 //   a planet's name (in space: its globe; inside it: the surface center)
 //   "" · the player's own position
+//   "GATE" (space) · "RAIL" "TOWN" "GARAGE" "BANK" (a world: its line, its capital)
+// Raze brings down a StoryRig; Do is one thing done by hand, each a feature of
+// the game met where the story needs it (Acts lists them, Campaign.Doing checks).
 // Surface offsets stay inside a quarter of the world's loop so an objective
 // marker can never end up across the toroidal seam from the player.
 
-public enum ObjKind { Goto, Kill, Survive, Escort, Land, Scan, Defend, Mine, Retrieve }
+public enum ObjKind { Goto, Kill, Survive, Escort, Land, Scan, Defend, Mine, Retrieve, Raze, Do }
 
 // A decision the player makes by ACTING, never by speaking — Wrench is mute.
 // Y and N are the two things you can do with a channel: open it, or not.
@@ -52,6 +55,8 @@ public class Objective
     public bool heavyWaves;          // spawn armored gunships instead of fighters
     public string escortName = "";   // Escort: the hull you have to keep alive
     public string boss = "";         // Kill: a capital hull (NpcData.BossBlueprint key) — count is 1
+    public string rig = "";          // a StoryRig that stands at the marker; Raze: what to break
+    public string act = "";          // Do: which thing (StoryData.Deeds)
     public string[] lines;           // comms that fire when the stage begins
     public Choice choice;            // asked once the stage's lines have played
     public System.Collections.Generic.List<FlagMod> mods; // choice consequences
@@ -66,6 +71,7 @@ public class Objective
         return this;
     }
     public Objective With(int live, int friends) { enemies = live; allies = friends; return this; }
+    public Objective Rig(string r) { rig = r; return this; }
     public Objective Heavy() { heavyWaves = true; return this; }
     public Objective Near(string a, float x, float y, float z)
     { anchor = a; offset = new Vector3(x, y, z); return this; }
@@ -124,6 +130,15 @@ public static class StoryData
     static Objective Retrieve(string t, float sec)
         => new Objective { kind = ObjKind.Retrieve, text = t, time = sec };
 
+    static Objective Raze(string t, int n, string what)
+        => new Objective { kind = ObjKind.Raze, text = t, count = n, rig = what };
+
+    static Objective Do(string t, string act)
+        => new Objective { kind = ObjKind.Do, text = t, act = act };
+
+    // Everything a Do can ask for. The validator checks the story uses them all.
+    public static readonly string[] Deeds = { "MAP", "GATE", "OUT", "WALK", "BIKE", "JET", "BOARD", "TALK", "GARAGE", "ROB", "CUT", "DIG", "FLARE" };
+
     static Choice Decide(string prompt, string yes, string yesFlag, string no, string noFlag,
                          string[] yesLines, string[] noLines)
         => new Choice { prompt = prompt, yes = yes, yesFlag = yesFlag, no = no, noFlag = noFlag,
@@ -175,11 +190,13 @@ public static class StoryData
                     },
                     objectives = new[]
                     {
+                        Do("Look at the chart", "MAP")
+                            .Says("MAB|Chart first. Know where the rocks are before you're in them."),
                         Goto("Fly out to the Shatter Field").Near("SHATTER FIELD", 0f, 0f, 0f).Wide(650f),
                         Mine("Break up 6 asteroids", 6)
                             .Says("MAB|There. That's money. Five more and we eat this month."),
                         Land("Set down on the carrier's refit pad")
-                            .Says("MAB|Deck's clear, bring it in. Under six metres a second or you buy the pad."),
+                            .Says("MAB|Deck's clear, bring it in. Under twenty kilometres an hour or you buy the pad."),
                     },
                     outro = new[] { "MAB|Clean run. Don't let it go to your head." },
                 },
@@ -221,7 +238,9 @@ public static class StoryData
                         Survive("Survive the response", 180f, 3)
                             .Near("THE GRAVEYARD", 0f, 0f, 0f)
                             .Says("MAB|Company. Foundry colours, no markings, no hail.",
-                                  "MAB|Fight in the rocks. Let the rocks do the work."),
+                                  "MAB|Fight in the rocks. Let the rocks do the work.",
+                                  "MAB|Your guns will swing onto whatever's near your nose. Hate it, and K turns it off.",
+                                  "MAB|And there's a shield on that hull now. Thin. Stop getting hit for a few seconds and it comes back."),
                         Kill("Clear the remaining hostiles", 5, 3),
                     },
                     outro = new[]
@@ -269,14 +288,22 @@ public static class StoryData
                     objectives = new[]
                     {
                         Goto("Fly into Korrath's cloud shell").Near(Korrath, 0f, 0f, 0f).Wide(2100f),
-                        Goto("Find the listening array").In(Korrath).Near(Korrath, 700f, 60f, -500f).Wide(320f)
+                        Goto("Find the listening array").In(Korrath).Near(Korrath, 700f, 60f, -500f).Wide(320f).Rig("HARP")
                             .Says("MAB|Feel that? That's weight. Down there, if you stop flying, you land."),
-                        Scan("Deliver the core to the array", 10f)
-                            .In(Korrath).Near(Korrath, 700f, 60f, -500f).Wide(300f)
+                        Do("Set down by the array and step out", "OUT").In(Korrath).Near(Korrath, 700f, 60f, -500f)
                             .Says("ASH|You brought it inside the cloud deck. Do you know what that sounds like from the ground?",
-                                  "ASH|Like a hammer in a chapel. Set it down. I'm Seven-of-Ash. Ash is fine."),
+                                  "ASH|Like a hammer in a chapel. Set it down. Walk the rest."),
+                        Do("Carry the core to the array on foot", "WALK")
+                            .In(Korrath).Near(Korrath, 700f, 60f, -500f).Wide(16f).Rig("HARP")
+                            .Says("MAB|You've got legs, Wrench. I've seen them. Use them."),
+                        Do("Walk back and climb aboard", "BOARD").In(Korrath)
+                            .Says("ASH|I'm Seven-of-Ash. Ash is fine. It's warm. Why is it warm?"),
                     },
-                    outro = new[] { "ASH|Go carefully. I'll have something for you by morning." },
+                    outro = new[]
+                    {
+                        "ASH|Go carefully. I'll have something for you by morning.",
+                        "MAB|People down there pay for odd jobs, by the way. When you're between mine.",
+                    },
                 },
                 new Mission
                 {
@@ -291,8 +318,12 @@ public static class StoryData
                     objectives = new[]
                     {
                         Defend("Hold station over the array", 180f, 3)
-                            .In(Korrath).Near(Korrath, 700f, 80f, -500f).Wide(420f)
+                            .In(Korrath).Near(Korrath, 700f, 60f, -500f).Wide(420f).Rig("HARP")
                             .Says("ASH|They followed the core. Keep them off the array — it's a harp, not a gun."),
+                        Raze("Knock down the raiders' jamming masts", 3, "JAMMER")
+                            .In(Korrath).Near(Korrath, 250f, 60f, -850f).With(2, 0)
+                            .Says("ASH|They have put up masts. Three. They are shouting over my harp.",
+                                  "MAB|Then take them down. Things fall over if you shoot them enough, Wrench. It's most of what I know."),
                         Kill("Finish the raiders", 6, 3).In(Korrath),
                     },
                     outro = new[]
@@ -316,6 +347,10 @@ public static class StoryData
                         Kill("Clear the raiders over Korrath", 8, 4).In(Korrath)
                             .Says("VYRN|Clear them and we'll talk about what I'm taking.",
                                   "VYRN|Yes. Taking. I'd rather lie to you after you've landed."),
+                        Do("Get patched up at the town garage", "GARAGE").In(Korrath).Near("GARAGE", 0f, 0f, 0f)
+                            .Says("MAB|He can wait. There's a garage in town and they mend hulls for nothing. Go and be mended.",
+                                  "MAB|They'll sell you a better shield too, if you're flush."),
+                        Do("Back aboard", "BOARD").In(Korrath),
                         Goto("Climb out to open space").Near(Korrath, 0f, 0f, 0f).Wide(3000f),
                         Land("Land on the Ardent's deck"),
                     },
@@ -341,7 +376,7 @@ public static class StoryData
                     brief = "Deckmaster Bode has three rules and has just added a fourth.",
                     intro = new[]
                     {
-                        "BODE|Deckmaster Bode. Three rules: under six metres a second, nose to the chevrons, and when I say abort you abort.",
+                        "BODE|Deckmaster Bode. Three rules: under twenty kilometres an hour, nose to the chevrons, and when I say abort you abort.",
                         "BODE|Refit pad's the lit one. Put it down and I'll tell you what your ship is allowed to be.",
                     },
                     objectives = new[]
@@ -349,6 +384,9 @@ public static class StoryData
                         Land("Land on the refit pad"),
                         Kill("Destroy 5 target drones", 5, 2)
                             .Says("BODE|Five drones off the bow. And pilot — you build your own hull here. Make something that doesn't embarrass me."),
+                        Do("Drop a set of flares", "FLARE")
+                            .Says("BODE|Now flares. One day a red light comes on and something's behind you that doesn't miss.",
+                                  "BODE|Drop them early, or turn hard across it late. Do neither and I'll be hosing out your cockpit."),
                         Land("Recover to the deck"),
                     },
                     outro = new[] { "BODE|Better. You'll do." },
@@ -399,7 +437,13 @@ public static class StoryData
                     },
                     objectives = new[]
                     {
+                        Do("Take the jump gate off the bow to Vessa", "GATE").Near("GATE", 0f, 0f, 0f)
+                            .Says("BODE|Violet ring off the bow. Fly into it, tell it Vessa. Beats an hour of looking at nothing."),
                         Goto("Descend into Vessa").Near(Vessa, 0f, 0f, 0f).Wide(975f),
+                        Do("Ask someone in town what they've heard", "TALK").In(Vessa).Near("TOWN", 0f, 0f, 0f)
+                            .Says("BODE|Yard managers lie to me. Get out and talk to somebody who carries things for a living."),
+                        Do("Back aboard", "BOARD").In(Vessa)
+                            .Says("MAB|Knocking, under the lake, at night. That's what they're all saying. Go and look."),
                         Scan("Read the cut under the frozen lake", 12f)
                             .In(Vessa).Near(Vessa, -500f, 50f, 600f).Wide(300f)
                             .Says("MAB|That's not subsidence. That's a cut. Somebody's been under the ice with charges."),
@@ -420,6 +464,12 @@ public static class StoryData
                     objectives = new[]
                     {
                         Goto("Descend into Vessa").Near(Vessa, 0f, 0f, 0f).Wide(975f),
+                        Do("Set down and step out", "OUT").In(Vessa).Near(Vessa, 250f, 60f, 250f)
+                            .Says("GRINDSTONE|Our beacon's iced over. Somebody has to go and kick it. There's no room to land by it."),
+                        Do("Ride the speeder out to the beacon", "BIKE").In(Vessa).Near(Vessa, 550f, 60f, 550f).Wide(30f).Rig("SPIRE")
+                            .Says("MAB|There's a speeder folded in your hold. I built it. It pulls left."),
+                        Do("Call the ship and climb aboard", "BOARD").In(Vessa)
+                            .Says("GRINDSTONE|Beacon's lit. We see it. Coming to you, pilot."),
                         Escort("Escort the Grindstone clear of the storm belt", "Grindstone")
                             .In(Vessa).Near(Vessa, 800f, 250f, 800f).With(3, 1).Wide(280f),
                         Survive("Cover her climb", 180f, 3).In(Vessa),
@@ -509,6 +559,12 @@ public static class StoryData
                     objectives = new[]
                     {
                         Goto("Descend into Titanhold").Near(Titanhold, 0f, 0f, 0f).Wide(5250f),
+                        Do("Cut the supply railway", "CUT").In(Titanhold).Near("RAIL", 0f, 0f, 0f)
+                            .Says("VYRN|Everything they build goes out by rail. Drop a pylon and the span goes with it.",
+                                  "MAB|I've loaded you breaching rounds. Any gun you've got will do it.",
+                                  "BODE|And they carry missiles down here. You'll hear the lock. Flares, then turn."),
+                        Raze("Burn the fuel depot", 5, "DEPOT").In(Titanhold).Near(Titanhold, 650f, 60f, 650f).With(3, 1)
+                            .Says("BODE|Five tanks. Don't be close to the fifth."),
                         Kill("Destroy 10 supply hulls", 10, 4).In(Titanhold).With(4, 1),
                     },
                     outro = new[] { "BODE|Line's down for a week. That's a week of hulls they don't have." },
@@ -589,9 +645,12 @@ public static class StoryData
                     objectives = new[]
                     {
                         Goto("Descend into Emberfall").Near(Emberfall, 0f, 0f, 0f).Wide(1500f),
-                        Goto("Reach the last shrine").In(Emberfall).Near(Emberfall, -900f, 80f, -600f).Wide(300f),
-                        Scan("Recover the transcriptions", 12f)
-                            .In(Emberfall).Near(Emberfall, -900f, 80f, -600f).Wide(300f)
+                        Goto("Reach the last shrine").In(Emberfall).Near(Emberfall, -800f, 60f, -550f).Wide(300f).Rig("SHRINE"),
+                        Do("Land, step out and try the jetpack", "JET").In(Emberfall).Near(Emberfall, -800f, 60f, -550f)
+                            .Says("ASH|The ground here burns through boots. There's a pack on your suit. Go over it, not across it."),
+                        Do("Go into the shrine and find him", "WALK")
+                            .In(Emberfall).Near(Emberfall, -800f, 60f, -550f).Wide(14f).Rig("SHRINE"),
+                        Do("Bring him back to the ship", "BOARD").In(Emberfall)
                             .Says("ASH|He's been transcribing the silence. Four years of notation and every page is empty staves, dated."),
                         Escort("Escort Ash above the cloud top", "Ash")
                             .In(Emberfall).Near(Emberfall, 0f, 700f, 0f).With(3, 0).Wide(300f)
@@ -670,6 +729,8 @@ public static class StoryData
                         // take apart subsystem by subsystem under its guard.
                         Kill("Destroy the Foundry battery", 1, 4).In(Titanhold).Boss("FOUNDRY").Heavy().With(4, 2)
                             .Says("BODE|That's not a gun line, that's a ship that forgot to leave. Engines first, then the plate, then the battery."),
+                        Raze("Bring down the Foundry's stacks", 4, "STACKS").In(Titanhold).Near(Titanhold, 0f, 60f, 850f).With(4, 2)
+                            .Says("VYRN|The guns are out. Now the furnaces. Four stacks. Put them on the ground."),
                     },
                     bonusCredits = 400,
                     outro = new[]
@@ -724,6 +785,8 @@ public static class StoryData
                         Scan("Sound the second node", 9f).In(Lumen).Near(Lumen, -700f, 70f, 400f).Wide(240f),
                         Scan("Sound the third node", 9f).In(Lumen).Near(Lumen, -500f, 70f, -650f).Wide(240f),
                         Scan("Sound the fourth node", 9f).In(Lumen).Near(Lumen, 750f, 70f, -550f).Wide(240f),
+                        Do("Land, and stand on the floor yourself", "OUT").In(Lumen).Near(Lumen, 750f, 70f, -550f)
+                            .Says("ORRIN|Now without the ship. Put your feet on it. It will not mind the boots."),
                     },
                     outro = new[]
                     {
@@ -915,6 +978,10 @@ public static class StoryData
                             .Says("MAB|…Wrench, say something. Anything. Key the mic so I know the channel's live.",
                                   "MAB|Right. Right. It's just quiet. It's just a quiet planet."),
                         Land("Set down on the dead flats").In(Umbra),
+                        Do("Walk to the standing stone", "WALK").In(Umbra).Near(Umbra, 600f, 60f, 600f).Wide(16f).Rig("SPIRE")
+                            .Says("ORRIN|Out of the ship. There is a stone. Every First Voice has walked to it, and none of us has said a word there."),
+                        Do("Back aboard", "BOARD").In(Umbra)
+                            .Says("MAB|I could hear your boots. That's all there was. Just your boots."),
                     },
                     outro = new[] { "ORRIN|Now you have stood on it. Nobody who has stood on it argues with me again." },
                 },
@@ -938,6 +1005,8 @@ public static class StoryData
                             .Says("ORRIN|There. That is not Dominion work. That is not anyone's work that I have a word for.",
                                   "ORRIN|It has been on this world for four hundred years, and it is still playing.",
                                   "ORRIN|That is why Umbra Vash never came back. It was never switched off."),
+                        Do("Blast it out of the ground", "DIG").In(Umbra).Near(Umbra, 900f, 70f, 300f)
+                            .Says("MAB|Most of it's buried. You've got guns. Dig."),
                         Kill("Break the site guard", 8, 4).In(Umbra).With(4, 0),
                         Goto("Withdraw above the sky").Near(Umbra, 0f, 0f, 0f).Wide(3000f),
                     },
@@ -983,9 +1052,16 @@ public static class StoryData
                         "MAB|If we're going to build a fleet out of scrap, I need my own tools.",
                         "MAB|And my tools are in a locker on a dreadnought with a beacon that's been telling the Foundry where we are for four years.",
                         "MAB|So this is going to be loud.",
+                        "MAB|One stop first. The Concord froze the yard's account. The money's in a vault on Korrath, and it's ours.",
                     },
                     objectives = new[]
                     {
+                        Goto("Fly into Korrath's cloud shell").Near(Korrath, 0f, 0f, 0f).Wide(2100f),
+                        Do("Take the yard's money back from the bank", "ROB").In(Korrath).Near("BANK", 0f, 0f, 0f)
+                            .Says("MAB|Walk in, crack it, walk out. Then lose whoever comes. I never thought I'd say that to you."),
+                        Do("Back aboard", "BOARD").In(Korrath)
+                            .Says("MAB|Thirty years of invoices, paid. Don't tell Ash."),
+                        Goto("Climb out to open space").Near(Korrath, 0f, 0f, 0f).Wide(3000f),
                         Goto("Reach The Graveyard").Near("THE GRAVEYARD", 0f, 0f, 0f).Wide(800f),
                         Retrieve("Cut the yard locker free", 9f).Near("THE GRAVEYARD", 0f, 0f, 0f).Wide(300f),
                         Survive("Hold the wreck while Mab loads", 180f, 4).Heavy().With(4, 1),
@@ -1109,7 +1185,8 @@ public static class StoryData
                         Goto("Cross the ring").Near(Titanhold, 0f, 0f, 9000f).Wide(700f),
                         Kill("Break the ring guard", 15, 6).Heavy().With(6, 3),
                         Goto("Descend to the vat line").Near(Titanhold, 0f, 0f, 0f).Wide(5250f),
-                        Kill("Destroy the vat line", 12, 5).In(Titanhold).Heavy().With(5, 3),
+                        Raze("Bring down the vat line", 8, "VATS").In(Titanhold).Near(Titanhold, 0f, 60f, 850f).Heavy().With(5, 3)
+                            .Says("NINE|That is where I am from. Eight tanks. Please be quick."),
                     },
                     outro = new[]
                     {
@@ -1166,7 +1243,7 @@ public static class StoryData
                     objectives = new[]
                     {
                         Goto("Descend into Umbra Vash under fire").Near(Umbra, 0f, 0f, 0f).Wide(1350f),
-                        Goto("Reach the Instrument").In(Umbra).Near(Umbra, 0f, 80f, 900f).Wide(320f)
+                        Goto("Reach the Instrument").In(Umbra).Near(Umbra, 0f, 80f, 900f).Wide(320f).Rig("INSTRUMENT")
                             .With(5, 2),
                         Survive("Hold in the resonance", 240f, 5).In(Umbra).Heavy().With(5, 2),
                     },
@@ -1188,11 +1265,11 @@ public static class StoryData
                         Goto("Descend to the Instrument").Near(Umbra, 0f, 0f, 0f).Wide(1350f),
                         // Trusted Ireth with the bridge in V-6: she has
                         // already pulled two anchors' load off the spine.
-                        Kill("Destroy the anchors", 6, 4).In(Umbra).Heavy().With(4, 2)
+                        Raze("Break the anchors", 6, "ANCHORS").In(Umbra).Near(Umbra, 0f, 80f, 900f).Heavy().With(4, 2)
                             .IfFlag(IrethTrusted, 0, 0, -2)
                             .Says("?IRETH_TRUSTED:IRETH|I pulled two anchors' worth of load off its spine last night, from the bridge. Four left. I said I'd be useful.",
                                   "!IRETH_TRUSTED:IRETH|Six anchors. I could have told you where to cut two of them from the bridge. You put me in a shipyard. Six."),
-                        Kill("Break Kast's guard", 12, 5).In(Umbra).Heavy().With(5, 2)
+                        Kill("Break Kast's guard", 8, 5).In(Umbra).Heavy().With(5, 2)
                             .Says("IRETH|Anchors are down — the Instrument is unsupported, it's holding its own note by force.",
                                   "IRETH|Hit it now and it tears itself apart.",
                                   "IRETH|And for the record: I built the power curve. You're about to destroy the only copy. Thank you."),
@@ -1200,8 +1277,9 @@ public static class StoryData
                         Kill("Bring down Kast's flagship", 1, 4).In(Umbra).Boss("KAST").Heavy().With(4, 2)
                             .Says("KAST|My flagship, shipwright. Three projectors, two reactors, and a crew I will not have to replace.",
                                   "NINE|He is wrong about the crew. I have seen the manifest. Take the reactors and the shields drop with them."),
-                        Scan("Bring the Instrument down", 20f)
-                            .In(Umbra).Near(Umbra, 0f, 80f, 900f).Wide(300f),
+                        Raze("Bring the Instrument down", 1, "INSTRUMENT")
+                            .In(Umbra).Near(Umbra, 0f, 80f, 900f).With(2, 2)
+                            .Says("ORRIN|There it stands. Four hundred years. Shipwright, if you would."),
                     },
                     bonusCredits = 800,
                     outro = new[]
@@ -1230,7 +1308,7 @@ public static class StoryData
                         Goto("Descend into Lumen Vash").Near(Lumen, 0f, 0f, 0f).Wide(1350f),
                         Defend("Hold the sky over the Choir", 360f, 6)
                             .In(Lumen).Near(Lumen, 0f, 150f, 0f).Wide(700f).Heavy().With(6, 4),
-                        Kill("Break the silencing fleet", 20, 6).In(Lumen).Heavy().With(6, 4),
+                        Kill("Break the silencing fleet", 14, 6).In(Lumen).Heavy().With(6, 4),
                         // The last hinge, and the ending. Kast's Instrument
                         // is intact in the band. Ireth can make it heal;
                         // Vyrn asked you to make it unrepeatable.
@@ -1283,7 +1361,7 @@ public static class StoryData
                                   "?ANSWERED_NINE:NINE|Mab has offered me a bunk at the yard. I asked what a bunk was for and she said sleeping, and I said I knew that, and she said then why ask.",
                                   "!ANSWERED_NINE:NINE|I am going back to the Spindle. Five of us. We are going to find out what a batch does when nobody is shooting at it."),
                         Land("Set down on the deck. Slowly.")
-                            .Says("MAB|Under six metres a second. Same as the first day."),
+                            .Says("MAB|Under twenty an hour. Same as the first day."),
                     },
                     outro = new[]
                     {

@@ -3,13 +3,14 @@ using UnityEngine;
 
 // The people on each world. A settlement is one mesh of buildings on a level
 // plate of ground, with box colliders you can crash into or hide behind, and a
-// few craft going about their day. Who built it follows the story:
-//   Titanhold  — the Ninth Foundry's desert cities: domes, docking bays, stacks
-//   Korrath    — the Concord's breadbasket: farm towns, silos, landing pads
-//   Vessa      — ice-bound shipyards: hangars, cranes, sunken domes
-//   Lumen Vash — the Hollow Choir: glowing spires around a resonance hall
-//   Emberfall, Umbra Vash — silenced worlds. Same cities, nobody home: broken
-//                walls, no light in any window, nothing moving. Keep them dark.
+// few craft going about their day. This decides where things stand; what they
+// look like is the culture's business (Architecture.cs, one class a world):
+//   Titanhold  — the Ninth Foundry: battered fortress walls, stacks, fire
+//   Korrath    — the Concord's breadbasket: copper eaves, timber, gardens
+//   Vessa      — ice-bound shipyards: hulls on legs, cranes, portholes
+//   Lumen Vash — the Hollow Choir: petals, pipes, forks, things that float
+//   Emberfall, Umbra Vash — silenced worlds, nobody home: broken basalt and
+//                bells; blank slabs. No light, nothing moving. Keep them dark.
 public class Settlement : MonoBehaviour
 {
     public string Name;
@@ -17,479 +18,405 @@ public class Settlement : MonoBehaviour
     public float Radius, Ground;
     public const float Roof = 85f; // clear this and you clear nearly every roof
 
-    enum Piece { House, Block, Tower, Pad, Bay, Silo, Stack, Spire, Hangar, Mast, Arcology, RingTower, Twin }
-
-    class Style
-    {
-        public Color[] walls;
-        public Color trim, plaza, lit, dark, accent;
-        public Piece[] pieces;   // repeats weight the draw
-        public Piece[] core = { Piece.Arcology, Piece.RingTower, Piece.Twin, Piece.Twin, Piece.Tower, Piece.Block };
-        public Piece landmark;
-        public bool ruined, walled;
-        public string[] names;
-    }
-
     static Color RGB(float r, float g, float b) => new Color(r, g, b, 1f);
 
-    static Style StyleOf(WeatherKind k)
-    {
-        var warm = KitMesh.Glow(RGB(1f, 0.72f, 0.35f));
-        var hole = RGB(0.05f, 0.05f, 0.06f);
-        switch (k)
-        {
-            case WeatherKind.Dust: return new Style
-            {
-                walls = new[] { RGB(0.78f, 0.64f, 0.44f), RGB(0.7f, 0.55f, 0.36f), RGB(0.84f, 0.72f, 0.54f) },
-                trim = RGB(0.4f, 0.3f, 0.2f), plaza = RGB(0.62f, 0.49f, 0.32f), lit = warm, dark = hole,
-                accent = KitMesh.Glow(RGB(1f, 0.4f, 0.12f)), walled = true, landmark = Piece.RingTower,
-                pieces = new[] { Piece.House, Piece.House, Piece.House, Piece.House, Piece.Block, Piece.Tower,
-                                 Piece.Bay, Piece.Mast, Piece.Mast, Piece.Stack },
-                names = new[] { "NINTH FOUNDRY", "DRY ANCHORAGE", "TALLOW GATE", "SIXFOLD", "OXIDE", "HALE'S REST", "LOW KILN", "CINDERMARK" },
-            };
-            case WeatherKind.Snow: return new Style
-            {
-                walls = new[] { RGB(0.62f, 0.67f, 0.73f), RGB(0.5f, 0.55f, 0.62f), RGB(0.72f, 0.76f, 0.8f) },
-                trim = RGB(0.25f, 0.3f, 0.36f), plaza = RGB(0.6f, 0.65f, 0.72f), lit = warm, dark = hole,
-                accent = KitMesh.Glow(RGB(0.35f, 0.8f, 1f)), landmark = Piece.Arcology,
-                pieces = new[] { Piece.Hangar, Piece.House, Piece.House, Piece.Block, Piece.Block, Piece.Pad,
-                                 Piece.Mast, Piece.Tower },
-                names = new[] { "SLIPWAY ONE", "COLDHARBOR", "RIME DOCK", "KEEL STATION", "WHITE BERTH", "THE LEE", "FROSTLINE", "SPAR" },
-            };
-            case WeatherKind.Cloud: return new Style
-            {
-                walls = new[] { RGB(0.74f, 0.7f, 0.6f), RGB(0.6f, 0.56f, 0.47f), RGB(0.66f, 0.7f, 0.66f) },
-                trim = RGB(0.3f, 0.36f, 0.26f), plaza = RGB(0.44f, 0.41f, 0.33f), lit = warm, dark = hole,
-                accent = KitMesh.Glow(RGB(0.4f, 0.75f, 1f)), landmark = Piece.Arcology,
-                pieces = new[] { Piece.House, Piece.House, Piece.House, Piece.Silo, Piece.Silo, Piece.Block,
-                                 Piece.Block, Piece.Pad, Piece.Tower },
-                names = new[] { "GRANARY", "MILLRACE", "LONG ACRE", "TERN HOLLOW", "HARROWGATE", "SEVEN PONDS", "STONE RING", "FALLOW" },
-            };
-            case WeatherKind.Aurora: return new Style
-            {
-                walls = new[] { RGB(0.5f, 0.62f, 0.64f), RGB(0.38f, 0.5f, 0.54f), RGB(0.62f, 0.72f, 0.72f) },
-                trim = RGB(0.2f, 0.32f, 0.34f), plaza = RGB(0.3f, 0.44f, 0.45f),
-                lit = KitMesh.Glow(RGB(0.5f, 1f, 0.85f)), dark = hole,
-                accent = KitMesh.Glow(RGB(0.4f, 1f, 0.8f)), landmark = Piece.Spire,
-                core = new[] { Piece.Spire, Piece.RingTower, Piece.RingTower, Piece.Arcology, Piece.Tower },
-                pieces = new[] { Piece.Spire, Piece.Spire, Piece.House, Piece.House, Piece.House, Piece.Tower, Piece.Pad },
-                names = new[] { "FIRST VOICE", "UNISON", "THE LOW CHOIR", "ANTIPHON", "DESCANT", "STILLWATER", "CADENCE", "REFRAIN" },
-            };
-            case WeatherKind.Ember: return new Style
-            {
-                walls = new[] { RGB(0.24f, 0.2f, 0.19f), RGB(0.3f, 0.24f, 0.21f), RGB(0.18f, 0.16f, 0.16f) },
-                trim = RGB(0.13f, 0.11f, 0.11f), plaza = RGB(0.16f, 0.13f, 0.12f), lit = hole, dark = hole,
-                accent = hole, ruined = true, landmark = Piece.Spire,
-                pieces = new[] { Piece.House, Piece.House, Piece.Block, Piece.Block, Piece.Tower, Piece.Spire },
-                names = new[] { "SILENT CHOIR", "ASHFALL", "LAST NOTE", "HUSH", "THE EMPTY PEWS", "CHAR", "UNSUNG", "MUTE" },
-            };
-            default: return new Style // the Quiet
-            {
-                walls = new[] { RGB(0.3f, 0.3f, 0.32f), RGB(0.24f, 0.24f, 0.26f), RGB(0.36f, 0.35f, 0.36f) },
-                trim = RGB(0.16f, 0.16f, 0.18f), plaza = RGB(0.2f, 0.2f, 0.21f), lit = hole, dark = hole,
-                accent = hole, ruined = true, landmark = Piece.Spire,
-                pieces = new[] { Piece.Spire, Piece.House, Piece.House, Piece.Block, Piece.Tower },
-                names = new[] { "THE TWIN", "NOTHING LEFT", "UNNAMED", "STOPPED CLOCK", "NO ANSWER", "PALE STREETS", "THE GAP", "AFTER" },
-            };
-        }
-    }
+    public static Color Plaza(WeatherKind k) => Architecture.Of(k).plaza;
+    public static bool Ruined(WeatherKind k) => Architecture.Of(k).ruined;
 
-    public static Color Plaza(WeatherKind k) => StyleOf(k).plaza;
-    public static bool Ruined(WeatherKind k) => StyleOf(k).ruined;
+    public enum Rank { Capital, Town, District, Village, City }
+    public Rank Size;
+    public bool Minor => Size == Rank.District || Size == Rank.Village; // no name, no label
 
-    // Builds the town around local (0,0,0); the owner places it on its plate.
-    public static Settlement Create(Transform parent, WeatherKind kind, int index, Vector2 home,
+    // Just the record. The buildings go up when somebody comes near: see Raise.
+    public static Settlement Create(Transform parent, WeatherKind kind, Rank size, int index, Vector2 home,
                                     float radius, float ground, int seed, Material mat)
     {
-        var st = StyleOf(kind);
-        var go = new GameObject("Town " + st.names[index % st.names.Length]);
+        var names = Architecture.Of(kind).names;
+        var go = new GameObject("Settlement");
         go.transform.SetParent(parent, false);
         var s = go.AddComponent<Settlement>();
-        s.Name = st.names[index % st.names.Length];
+        s.Size = size;
+        if (!s.Minor)
+        {
+            int n = index; // among the places with names; 0 is the capital
+            string prefix = n < names.Length ? "" : n < names.Length * 2 ? "NEW " : n < names.Length * 3 ? "OUTER " : "FAR ";
+            s.Name = prefix + names[n % names.Length];
+            go.name = "Town " + s.Name;
+        }
+        else s.Name = "";
         s.Home = home;
         s.Radius = radius;
         s.Ground = ground;
-
-        var rng = new System.Random(seed);
-        var k = new KitMesh(14f);
-        s.Layout(k, st, rng, index == 0);
-
-        s.mesh = k.Build(go.name);
-        go.AddComponent<MeshFilter>().sharedMesh = s.mesh;
-        go.AddComponent<MeshRenderer>().sharedMaterial = mat;
-        foreach (var solid in k.Solids)
-        {
-            var c = new GameObject("Wall");
-            c.transform.SetParent(go.transform, false);
-            c.transform.localPosition = solid.center;
-            c.transform.localRotation = Quaternion.Euler(0f, solid.yaw, 0f);
-            c.AddComponent<BoxCollider>().size = solid.size;
-        }
-        if (!st.ruined) s.AddTraffic(st, rng, mat, index == 0 ? 12 : 5);
+        s.kind = kind;
+        s.seed = seed;
+        s.mat = mat;
+        go.transform.localPosition = new Vector3(home.x, ground, home.y);
         return s;
+    }
+
+    WeatherKind kind;
+    int seed;
+    Material mat;
+    public bool Raised { get; private set; }
+
+    // Builds the town around local (0,0,0), a house or two per step.
+    public System.Collections.IEnumerator Raise()
+    {
+        if (Raised) yield break;
+        Lower(); // a half-built one starts again
+        var st = Architecture.Of(kind);
+        var rng = new System.Random(seed);
+        var k = new TownKit(14f);
+        foreach (var _ in Layout(k, st, rng)) yield return null;
+
+        mesh = new Mesh { name = name };
+        foreach (var _ in k.Into(mesh)) yield return null;
+        yield return null;
+        k.Wrap(mesh);
+        gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        gameObject.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        yield return null;
+        MapStreets(k);
+        yield return null;
+        Walls = Breakage.On(gameObject, mesh, mat, k, fallen);
+        var job = Walls.Harden(k);
+        while (job.MoveNext()) yield return null;
+        Walls.Fell = Outrage;
+        if (!st.ruined && Size != Rank.Village) AddTraffic(st, rng, mat, Size == Rank.Capital ? 14 : Size == Rank.City ? 10 : 5);
+        Raised = true;
+    }
+
+    public Breakage Walls { get; private set; }
+    readonly HashSet<int> fallen = new HashSet<int>(); // buildings knocked down, by part
+    public int Fallen => fallen.Count;
+    // A friend brought it down.
+    public void Fell(int part, Vector3 way) { if (part < 0) return; if (Raised && part < Walls.Count) Walls.Topple(part, way); else fallen.Add(part); }
+
+    // Somebody lived there.
+    void Outrage(int part, Vector3 at, Grade size)
+    {
+        var gm = GameManager.Instance;
+        if (Crew.Applying) return; // not my doing
+        if (gm != null && gm.Surface != null && gm.Surface.City != null && !Ruined(kind)) gm.Surface.City.Vandal(gm, at, size);
+    }
+
+    // Where people can walk: the town on a 2 m grid, less whatever stands on it.
+    const float Pace = 2f, Kerb = 1.2f;
+    bool[] built;
+    int across;
+
+    void MapStreets(KitMesh k)
+    {
+        across = Mathf.CeilToInt((Radius + 14f) * 2f / Pace);
+        built = new bool[across * across];
+        foreach (var s in k.Solids)
+        {
+            if (s.center.y - s.size.y * 0.5f > 3f) continue; // skybridges
+            float reach = new Vector2(s.size.x, s.size.z).magnitude * 0.5f + Kerb;
+            var back = Quaternion.Euler(0f, -s.yaw, 0f);
+            int x0 = Cell(s.center.x - reach), x1 = Cell(s.center.x + reach), z0 = Cell(s.center.z - reach), z1 = Cell(s.center.z + reach);
+            for (int z = Mathf.Max(0, z0); z <= Mathf.Min(across - 1, z1); z++)
+                for (int x = Mathf.Max(0, x0); x <= Mathf.Min(across - 1, x1); x++)
+                {
+                    Vector3 p = back * new Vector3((x + 0.5f - across * 0.5f) * Pace - s.center.x, 0f, (z + 0.5f - across * 0.5f) * Pace - s.center.z);
+                    if (Mathf.Abs(p.x) < s.size.x * 0.5f + Kerb && Mathf.Abs(p.z) < s.size.z * 0.5f + Kerb) built[z * across + x] = true;
+                }
+        }
+    }
+
+    int Cell(float metres) => Mathf.FloorToInt(metres / Pace + across * 0.5f);
+
+    // `at` in metres from the middle of town.
+    public bool Walkable(Vector3 at)
+    {
+        if (built == null || at.x * at.x + at.z * at.z > (Radius + 10f) * (Radius + 10f)) return false;
+        int x = Cell(at.x), z = Cell(at.z);
+        return x >= 0 && z >= 0 && x < across && z < across && !built[z * across + x];
+    }
+
+    // Takes the buildings down again; the record stays.
+    public void Lower()
+    {
+        Raised = false;
+        built = null;
+        craft = null;
+        for (int i = transform.childCount - 1; i >= 0; i--) Scrap(transform.GetChild(i).gameObject);
+        Scrap(GetComponent<MeshRenderer>());
+        Scrap(GetComponent<MeshFilter>());
+        Scrap(mesh);
+        Scrap(craftMesh);
+        mesh = craftMesh = null;
+    }
+
+    static void Scrap(Object o)
+    {
+        if (o == null) return;
+        // At once: Raise may put new ones on in this same frame.
+        DestroyImmediate(o);
+    }
+
+    // The few that stand above Roof, and how high a pilot clears them all.
+    readonly List<Vector2> giants = new List<Vector2>();
+    public const float Spire = 150f;
+
+    // How high the roofs may be at `at`, metres from the middle of town.
+    public float RoofAt(Vector2 at)
+    {
+        foreach (var g in giants) if ((at - g).sqrMagnitude < 44f * 44f) return Spire;
+        return Roof;
     }
 
     static float Range(System.Random rng, float a, float b) => a + (b - a) * (float)rng.NextDouble();
 
     // Streets: concentric rings cut by a cross of avenues, tallest in the middle.
-    void Layout(KitMesh k, Style st, System.Random rng, bool capital)
+    System.Collections.IEnumerable Layout(KitMesh k, Architecture st, System.Random rng)
     {
-        Raise(k, st, st.landmark, Vector3.zero, 0f, capital ? 1.9f : 1.2f, rng);
+        bool capital = Size == Rank.Capital || Size == Rank.City, district = Size == Rank.District;
+        // Only the places with names have the great hall in the middle.
+        var edge = Size == Rank.Village ? st.village : st.edge;
+        Raise(k, st, !Minor ? st.hall : district ? st.core[rng.Next(st.core.Length)] : edge[rng.Next(edge.Length)],
+              Vector3.zero, 0f, capital ? 1.9f : district ? 1.25f : Minor ? 0.9f : 1.2f, rng);
+        yield return null;
         // Small towns pack tighter, or a handful of buildings sits on a bare lot.
-        float lot = capital ? 34f : 27f, street = capital ? 13f : 9f;
-        for (float r = capital ? 62f : 42f; r < Radius - (capital ? 22f : 12f); r += lot)
+        HasBank = HasGarage = false;
+        giants.Clear();
+        bool corner = false;
+        float lot = capital ? 36f : 28f, pitch = capital ? 39f : 31f, street = capital ? 13f : 9f, fit = capital ? 1f : 0.84f;
+        int round = 0;
+        for (float r = capital ? 62f : Size == Rank.Village ? 34f : 42f; r < Radius - (capital ? 22f : 12f); r += lot)
         {
-            int n = Mathf.FloorToInt(2f * Mathf.PI * r / lot);
+            round++;
+            int n = Mathf.FloorToInt(2f * Mathf.PI * r / pitch);
             for (int i = 0; i < n; i++)
             {
                 float a = (i + Range(rng, -0.12f, 0.12f)) / n * Mathf.PI * 2f;
-                float avenue = Mathf.Abs(Mathf.Sin(a * 2f)) * r * 0.5f; // metres off the nearest avenue
-                if (avenue < street || rng.NextDouble() < 0.12) continue;
+                float avenue = Mathf.Sin(a * 2f) * r * 0.5f; // metres off the nearest avenue, and which side
+                if (Mathf.Abs(avenue) < street) { corner = true; continue; }
                 Vector3 at = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
-                float scale = Mathf.Lerp(1.25f, 0.75f, r / Radius) * Range(rng, 0.85f, 1.15f);
+                // The first corner lots belong to the places you can walk up to.
+                if (corner && !Minor && r > (capital ? 80f : 50f) && (!HasGarage || capital && !HasBank))
+                {
+                    corner = false;
+                    k.Part(Grade.Fixed); // these two can afford a shield
+                    if (!HasGarage) { HasGarage = true; Garage(k, st, at, 90f - a * Mathf.Rad2Deg, rng, out garageDoor); }
+                    else { HasBank = true; Bank(k, st, at, 90f - a * Mathf.Rad2Deg, rng, out bankDoor); }
+                    yield return null;
+                    continue;
+                }
+                corner = false;
+                if (rng.NextDouble() < 0.12) continue;
+                // A few giants among the inner lots; the capital has the most.
+                bool giant = capital && (round == 1 ? i % 4 == 1 : round == 2 && i % (Size == Rank.Capital ? 5 : 8) == 2);
+                float scale = giant ? Range(rng, 0.98f, 1.12f) : Mathf.Lerp(1.22f, 0.75f, r / Radius) * Range(rng, 0.88f, 1.12f) * fit;
+                // Set back from the avenue: these are wider than the lot line.
+                float clear = street * 0.62f + 13.5f * scale;
+                if (Mathf.Abs(avenue) < clear && Size != Rank.Village)
+                {
+                    float turn = Mathf.Cos(a * 2f) > 0f ? 1f : -1f; // which way is away
+                    a += turn * Mathf.Sign(avenue) * (clear - Mathf.Abs(avenue)) / r;
+                    at = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+                }
                 // Downtown is towers; it thins to houses and yards at the edge.
-                bool downtown = rng.NextDouble() < Mathf.Lerp(capital ? 1.15f : 0.6f, 0f, r / (Radius * 0.75f));
-                var from = downtown ? st.core : st.pieces;
-                Raise(k, st, from[rng.Next(from.Length)], at, 90f - a * Mathf.Rad2Deg, scale, rng);
+                bool downtown = rng.NextDouble() < Mathf.Lerp(capital ? 1.15f : district ? 1.3f : Minor ? 0f : 0.7f, 0f, r / (Radius * (district ? 1.15f : 0.75f)));
+                var from = giant ? st.crown : downtown ? st.core : edge;
+                if (giant) giants.Add(new Vector2(at.x, at.z));
+                Raise(k, st, giant ? from[giants.Count % from.Length] : from[rng.Next(from.Length)], at, 90f - a * Mathf.Rad2Deg, scale, rng);
+                yield return null;
             }
         }
         // Street lamps down the avenues (dead posts in a silenced city).
-        for (float r = 34f; r < Radius; r += 26f)
+        k.Part(Grade.Fixed);
+        for (float r = 34f; r < Radius && Size != Rank.Village; r += 26f)
             for (int q = 0; q < 4; q++)
                 for (int side = -1; side <= 1; side += 2)
-                {
-                    Vector3 at = KitMesh.Turn(q * 90f, new Vector3(side * 8f, 0f, r));
-                    k.Cyl(at, 0.3f, 0.2f, 6f, 5, st.trim);
-                    k.Box(at + Vector3.up * 6f, new Vector3(1.1f, 0.7f, 1.1f), 0f, st.lit);
-                }
-        if (st.walled && capital) CityWall(k, st);
-    }
-
-    void CityWall(KitMesh k, Style st)
-    {
-        const int n = 40;
-        float r = Radius - 6f, len = 2f * Mathf.PI * r / n + 1f;
-        for (int i = 0; i < n; i++)
+                    st.Lamp(new Pen(k, KitMesh.Turn(q * 90f, new Vector3(side * 8f, 0f, r)), q * 90f + side * 90f, 1f, rng));
+        yield return null;
+        foreach (var _ in Streets(k, st, rng, street)) yield return null;
+        if (!capital) yield break;
+        const int lengths = 40;
+        float ring = Radius - 6f, len = 2f * Mathf.PI * ring / lengths + 1f;
+        for (int i = 0; i < lengths; i++)
         {
-            float deg = (i + 0.5f) * 360f / n;
+            float deg = (i + 0.5f) * 360f / lengths;
             if (Mathf.Abs(Mathf.DeltaAngle(deg * 4f, 0f)) < 40f) continue; // four gates
-            Vector3 at = KitMesh.Turn(deg, Vector3.forward * r);
-            var size = new Vector3(len, 11f, 5f);
-            k.Box(at, size, deg, st.walls[1], 0.94f);
-            k.Solidify(at, size, deg);
-            if (i % 3 == 0) k.Box(at + Vector3.up * 11f, new Vector3(6f, 4f, 7f), deg, st.trim);
+            k.Part(Grade.Heavy);
+            st.Edge(new Pen(k, KitMesh.Turn(deg, Vector3.forward * ring), deg + 180f, 1f, rng), len, i);
+            if (i % 8 == 7) yield return null;
         }
     }
 
-    void Raise(KitMesh k, Style st, Piece piece, Vector3 at, float yaw, float s, System.Random rng)
+    // What you see from the pavement: paved avenues with the local idea of a
+    // centre line, a plaza, stalls, planters, benches and neon. In a silenced
+    // city the paving is there and the lights aren't.
+    System.Collections.IEnumerable Streets(KitMesh k, Architecture st, System.Random rng, float street)
     {
-        Color wall = st.walls[rng.Next(st.walls.Length)];
-        wall *= Range(rng, 0.9f, 1.08f);
-        wall.a = 1f;
-        float lit = st.ruined ? 0f : 0.7f;
-        if (st.ruined)
+        bool village = Size == Rank.Village, capital = Size == Rank.Capital || Size == Rank.City;
+        float half = village ? 3f : street * 0.62f, inner = village ? 16f : capital ? 46f : 29f, outer = Radius + 12f;
+        k.Cyl(Vector3.zero, inner, inner, 0.05f, 28, st.paving);
+        if (!village) st.Plaza(new Pen(k, Vector3.zero, 0f, 1f, rng), inner);
+        for (int q = 0; q < 4; q++)
         {
-            // What's left: some of it down to rubble, the rest cut short.
-            for (int i = 0; i < 3; i++)
-                k.Rock(at + new Vector3(Range(rng, -13f, 13f), 0f, Range(rng, -13f, 13f)), Range(rng, 1.5f, 4f), rng, wall);
-            if (rng.NextDouble() < 0.25) return;
-            s *= Range(rng, 0.55f, 1f);
+            float yaw = q * 90f;
+            for (float r = inner - 2f; r < outer; r += 24f) // in lengths, so the grain doesn't stretch
+            {
+                float len = Mathf.Min(24f, outer - r);
+                Vector3 mid = KitMesh.Turn(yaw, Vector3.forward * (r + len * 0.5f));
+                k.Box(mid, new Vector3(half * 2f, 0.08f, len), yaw, st.paving);
+                st.Paving(new Pen(k, mid, yaw, 1f, rng), half, len, village);
+                if (village) continue;
+                for (int side = -1; side <= 1; side += 2)
+                    k.Box(mid + KitMesh.Turn(yaw, Vector3.right * side * half), new Vector3(0.5f, 0.16f, len), yaw, st.kerb);
+            }
         }
+        if (village) yield break;
+        yield return null;
 
-        switch (piece)
+        // Dressing along the kerb.
+        for (int q = 0; q < 4; q++)
         {
-            case Piece.House:
-            {
-                float r = 9f * s, h = 6f * s;
-                k.Cyl(at, r * 1.05f, r, h, 12, wall);
-                if (!st.ruined || rng.NextDouble() < 0.4) k.Dome(at + Vector3.up * h, r, r * 0.62f, 12, wall);
-                k.WindowRing(at, r * 1.03f, h * 0.55f, 7, 1.6f, 1.5f, st.lit, st.dark, lit, rng);
-                Vector3 porch = at + KitMesh.Turn(yaw, Vector3.back * r);
-                k.Box(porch, new Vector3(5f, 4.6f, 5f) * s, yaw, st.trim, 0.9f);
-                if (rng.NextDouble() < 0.5) // an annex, so no two read the same
+            for (float r = inner + 5f; r < Radius - 8f; r += 15f)
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    Vector3 side = at + KitMesh.Turn(yaw, Vector3.right * r * 1.15f);
-                    k.Cyl(side, r * 0.55f, r * 0.5f, h * 0.7f, 10, wall);
-                    if (!st.ruined) k.Dome(side + Vector3.up * h * 0.7f, r * 0.5f, r * 0.32f, 10, wall);
-                }
-                // Condensers, a power line and a dish: lived in, and wired up.
-                k.Cyl(at, r * 1.12f, r * 1.12f, 0.8f, 12, st.trim);
-                k.Box(at + KitMesh.Turn(yaw, new Vector3(r * 0.75f, 0f, -r * 0.85f)), new Vector3(2.2f, 2.6f, 1.8f), yaw, st.trim);
-                k.Cyl(at + KitMesh.Turn(yaw, new Vector3(-r * 0.8f, 0f, r * 0.7f)), 0.7f, 0.7f, h + 3f, 6, st.trim);
-                k.Box(at + KitMesh.Turn(yaw, new Vector3(-r * 0.8f, h + 3f, r * 0.7f)), Vector3.one * 0.7f, 0f, st.accent);
-                k.Solidify(at, new Vector3(r * 1.7f, h + r * 0.5f, r * 1.7f), yaw);
-                break;
-            }
-            case Piece.Block:
-            {
-                float w = Range(rng, 15f, 21f) * s, h = Range(rng, 16f, 40f) * s;
-                Vector3 foot = at;
-                int tiers = 1 + rng.Next(3);
-                for (int i = 0; i < tiers; i++)
-                {
-                    var size = new Vector3(w, h, w * 0.85f);
-                    k.Box(foot, size, yaw, wall);
-                    k.Windows(foot, size, yaw, Mathf.Clamp(Mathf.RoundToInt(h / 5f), 1, 8), 4, st.lit, st.dark, lit * 0.7f, rng);
-                    k.Box(foot + Vector3.up * h, new Vector3(w * 1.06f, 1f, w * 0.91f), yaw, st.trim);
-                    k.Solidify(foot, size, yaw);
-                    foot += Vector3.up * (h + 1f);
-                    if (i == tiers - 1) break;
-                    w *= 0.68f; h *= 0.5f;
-                }
-                Trim(k, st, at, w, yaw, foot, rng);
-                if (!st.ruined)
-                {
-                    k.Cyl(foot, 0.4f, 0.15f, 9f, 5, st.trim);
-                    k.Box(foot + Vector3.up * 9f, Vector3.one * 0.9f, 0f, st.accent);
-                }
-                break;
-            }
-            case Piece.Tower:
-            {
-                float r = 6f * s, h = Range(rng, 34f, 60f) * s;
-                k.Cyl(at, r, r * 0.7f, h, 12, wall);
-                for (float y = 7f; y < h - 6f; y += 7f)
-                    k.WindowRing(at, Mathf.Lerp(r, r * 0.7f, y / h), y, 6, 1.4f, 2.2f, st.lit, st.dark, lit, rng);
-                k.Cyl(at + Vector3.up * h * 0.62f, r * 1.4f, r * 1.4f, 2f, 12, st.trim);
-                k.Solidify(at, new Vector3(r * 1.6f, h, r * 1.6f));
-                if (st.ruined) break;
-                k.Cyl(at + Vector3.up * h, r * 0.8f, r * 1.7f, 4f, 12, st.trim);        // control deck
-                k.WindowRing(at + Vector3.up * h, r * 1.45f, 2.6f, 12, 2.2f, 1.6f, st.lit, st.dark, 1f, rng);
-                k.Dome(at + Vector3.up * (h + 4f), r * 1.6f, r * 0.8f, 12, wall);
-                k.Cyl(at + Vector3.up * (h + 4f + r * 0.7f), 0.4f, 0.1f, 12f, 5, st.trim);
-                k.Solidify(at + Vector3.up * h, new Vector3(r * 2.8f, 6f, r * 2.8f));
-                break;
-            }
-            case Piece.Arcology: // a city block standing on end: turning tiers, light in every joint
-            {
-                float r = 13f * s, y = 0f;
-                int tiers = 4 + rng.Next(3);
-                k.Cyl(at, r * 1.35f, r * 1.2f, 3f, 8, st.trim, yaw);
-                for (int i = 0; i < tiers; i++)
-                {
-                    float hh = Range(rng, 11f, 17f) * s * (1f - i * 0.08f), top = r * 0.9f;
-                    k.Cyl(at + Vector3.up * y, r, top, hh, 6, wall, yaw + i * 30f);
-                    for (float w = 3f; w < hh - 2f; w += 3.6f) // storeys
-                        k.WindowRing(at + Vector3.up * y, Mathf.Lerp(r, top, w / hh) * 0.93f, w, 18, 1.5f, 1.1f, st.lit, st.dark, lit, rng);
-                    y += hh;
-                    k.Cyl(at + Vector3.up * y, top * 0.86f, top * 0.86f, 1.6f, 6, st.accent, yaw + i * 30f);
-                    y += 1.6f;
-                    if (i % 2 == 1 && !st.ruined) // a garden deck hung off one side, with its own lamps
+                    float yaw = q * 90f, face = yaw - side * 90f; // looking at the road
+                    Vector3 at = KitMesh.Turn(yaw, new Vector3(side * (half + 2.3f), 0f, r + Range(rng, -2f, 2f)));
+                    if (Built(k, at, 1.6f) || Built(k, at + KitMesh.Turn(face, Vector3.forward * 2f), 0.4f)) continue;
+                    double roll = rng.NextDouble() * (st.ruined ? 1.6 : 1.0);
+                    if (st.ruined && roll > 0.68) continue;
+                    k.Part(Grade.Light);
+                    var p = new Pen(k, at, face, 1f, rng);
+                    if (roll < 0.34) st.Stall(p, st.cloths[rng.Next(st.cloths.Length)]);
+                    else if (roll < 0.52) st.Planter(p);
+                    else if (roll < 0.68) st.Bench(p);
+                    else if (roll < 0.84) Hologram(k, st, at, face, st.neon[rng.Next(st.neon.Length)], rng);
+                    else // somebody's speeder
                     {
-                        Vector3 deck = at + KitMesh.Turn(yaw + i * 70f, Vector3.forward * r * 1.15f) + Vector3.up * y;
-                        k.Cyl(deck - Vector3.up * 3f, 1.5f, r * 0.6f, 3f, 10, st.trim);
-                        k.WindowRing(deck - Vector3.up * 3f, r * 0.58f, 2.6f, 10, 1.4f, 0.7f, st.accent, st.dark, 1f, rng);
+                        k.Box(at + Vector3.up * 0.45f, new Vector3(0.5f, 0.4f, 2.4f), yaw + 12f, st.walls[2 % st.walls.Length], 0.75f);
+                        k.Box(at + Vector3.up * 0.35f + KitMesh.Turn(yaw + 12f, Vector3.back * 0.9f), new Vector3(1.1f, 0.35f, 0.9f), yaw + 12f, st.trim, 0.85f);
+                        k.Box(at + Vector3.up * 0.3f, new Vector3(0.6f, 0.05f, 1.2f), yaw + 12f, st.accent);
                     }
-                    r *= 0.84f;
                 }
-                for (int i = 0; i < 3; i++) // buttress fins, a light strip up each spine
-                {
-                    float deg = yaw + 30f + i * 120f;
-                    Vector3 dir = KitMesh.Turn(deg, Vector3.forward);
-                    k.Box(at + dir * 16f * s, new Vector3(1.6f, y * 0.72f, 7f * s), deg, st.trim, 0.35f, -dir * 6f * s);
-                    k.Box(at + dir * 19.7f * s, new Vector3(0.5f, y * 0.7f, 0.5f), deg, st.accent, 1f, -dir * 8.4f * s);
-                }
-                Crown(k, st, at + Vector3.up * y, r, rng);
-                k.Solidify(at, new Vector3(22f * s, y * 0.5f, 22f * s), yaw);
-                k.Solidify(at + Vector3.up * y * 0.5f, new Vector3(16f * s, y * 0.5f, 16f * s), yaw);
-                break;
-            }
-            case Piece.RingTower: // slim core carrying wide lit rings on struts
-            {
-                float r = 5.5f * s, h = Range(rng, 46f, 66f) * s;
-                k.Cyl(at, r * 2.2f, r * 1.3f, 6f * s, 12, st.trim);
-                k.Cyl(at, r, r * 0.75f, h, 12, wall);
-                for (float w = 8f * s; w < h - 5f; w += 4.5f)
-                    k.WindowRing(at, Mathf.Lerp(r, r * 0.75f, w / h), w, 8, 1.2f, 1.8f, st.lit, st.dark, lit, rng);
-                int rings = 2 + rng.Next(3);
-                for (int i = 0; i < rings; i++)
-                {
-                    if (st.ruined && rng.NextDouble() < 0.5) continue;
-                    float yy = h * (0.4f + 0.55f * i / rings), rr = r * Range(rng, 2f, 3f) * (1f - i * 0.12f);
-                    Vector3 mid = at + Vector3.up * yy;
-                    k.Cyl(mid, rr * 0.8f, rr, 1.6f, 20, st.trim);
-                    k.Cyl(mid + Vector3.up * 1.6f, rr, rr, 2.6f, 20, wall);
-                    k.WindowRing(mid, rr, 2.9f, 20, rr * 0.22f, 1.3f, st.lit, st.dark, st.ruined ? 0f : 0.9f, rng);
-                    k.Cyl(mid + Vector3.up * 4.2f, rr * 0.97f, rr * 0.7f, 1.4f, 20, st.trim);
-                    for (int j = 0; j < 4; j++)
-                    {
-                        Vector3 dir = KitMesh.Turn(yaw + j * 90f, Vector3.forward);
-                        k.Box(at + dir * r * 0.8f + Vector3.up * (yy - 7f * s), new Vector3(0.9f, 7f * s, 0.9f), yaw + j * 90f, st.trim, 1f, dir * rr * 0.6f);
-                    }
-                    k.Solidify(mid, new Vector3(rr * 1.6f, 5f, rr * 1.6f), yaw);
-                }
-                Crown(k, st, at + Vector3.up * h, r * 0.9f, rng);
-                k.Solidify(at, new Vector3(r * 1.7f, h, r * 1.7f), yaw);
-                break;
-            }
-            case Piece.Twin: // paired slabs laced together by skybridges
-            {
-                float w = 9f * s, gap = 9f * s, h0 = Range(rng, 38f, 58f) * s, h1 = h0 * Range(rng, 0.7f, 0.92f);
-                k.Box(at, new Vector3(gap * 2f + w * 1.4f, 4f, w * 2f), yaw, st.trim, 0.94f);
-                for (int i = 0; i < 2; i++)
-                {
-                    float hh = i == 0 ? h0 : h1;
-                    Vector3 foot = at + KitMesh.Turn(yaw, Vector3.right * (i == 0 ? -gap : gap));
-                    var size = new Vector3(w, hh, w * 1.5f);
-                    k.Box(foot, size, yaw, wall);
-                    k.Windows(foot, size, yaw, Mathf.Clamp(Mathf.RoundToInt(hh / 4.5f), 2, 12), 4, st.lit, st.dark, lit * 0.8f, rng);
-                    for (int c = -1; c <= 1; c += 2) // light strips up the outer corners
-                        k.Box(foot + KitMesh.Turn(yaw, new Vector3((i == 0 ? -0.5f : 0.5f) * w, 0f, c * w * 0.75f)),
-                              new Vector3(0.7f, hh, 0.7f), yaw, st.accent);
-                    k.Box(foot + Vector3.up * hh, new Vector3(w * 1.12f, 1.4f, w * 1.62f), yaw, st.trim);
-                    Trim(k, st, foot, w, yaw, foot + Vector3.up * (hh + 1.4f), rng);
-                    k.Solidify(foot, size, yaw);
-                }
-                for (int i = 1; i <= 3; i++)
-                {
-                    if (st.ruined && i > 1) break;
-                    Vector3 mid = at + Vector3.up * h1 * i * 0.27f;
-                    var size = new Vector3(gap * 2f - w, 3.4f, 4.5f);
-                    k.Box(mid, size, yaw, st.trim);
-                    k.Windows(mid, size, yaw, 1, 5, st.lit, st.dark, st.ruined ? 0f : 1f, rng);
-                    k.Solidify(mid, size, yaw);
-                }
-                break;
-            }
-            case Piece.Pad:
-                Pad(k, st, at, 15f * s, yaw, rng, 0.6);
-                break;
-            case Piece.Bay: // open-topped docking bay sunk behind a round wall
-            {
-                float r = 16f * s;
-                Pad(k, st, at, r * 0.75f, yaw, rng, 0.75);
-                const int n = 14;
-                for (int i = 0; i < n; i++)
-                {
-                    float deg = i * 360f / n;
-                    if (i == 0) continue; // the way in
-                    Vector3 p = at + KitMesh.Turn(yaw + deg, Vector3.back * r);
-                    var size = new Vector3(2f * Mathf.PI * r / n + 0.8f, 8f * s, 3f);
-                    k.Box(p, size, yaw + deg, wall, 0.95f);
-                    k.Solidify(p, size, yaw + deg);
-                }
-                break;
-            }
-            case Piece.Silo:
-                for (int i = 0; i < 3; i++)
-                {
-                    Vector3 p = at + KitMesh.Turn(yaw + i * 120f, Vector3.forward * 7.5f * s);
-                    float h = Range(rng, 16f, 26f) * s;
-                    k.Cyl(p, 5f * s, 5f * s, h, 12, wall);
-                    k.Dome(p + Vector3.up * h, 5f * s, 3f * s, 12, st.trim);
-                    k.Cyl(p + Vector3.up * h * 0.5f, 5.3f * s, 5.3f * s, 1f, 12, st.trim);
-                    k.Solidify(p, new Vector3(8.5f * s, h + 2f, 8.5f * s));
-                }
-                k.Box(at, new Vector3(9f, 6f, 9f) * s, yaw, wall);
-                k.Windows(at, new Vector3(9f, 6f, 9f) * s, yaw, 1, 3, st.lit, st.dark, lit, rng);
-                break;
-            case Piece.Stack: // foundry: a works with two burning chimneys
-            {
-                var size = new Vector3(24f, 13f, 17f) * s;
-                k.Box(at, size, yaw, st.trim, 0.92f);
-                k.Windows(at, size * 1.001f, yaw, 2, 5, st.accent, st.dark, lit, rng);
-                k.Solidify(at, size, yaw);
-                for (int i = -1; i <= 1; i += 2)
-                {
-                    Vector3 p = at + KitMesh.Turn(yaw, new Vector3(i * 7f * s, 0f, 0f));
-                    float h = Range(rng, 34f, 52f) * s;
-                    k.Cyl(p, 4f * s, 2.6f * s, h, 12, wall);
-                    k.Cyl(p + Vector3.up * h, 3f * s, 3f * s, 1.4f, 12, st.accent);
-                    k.Cyl(p + Vector3.up * h * 0.7f, 3.8f * s, 3.8f * s, 1.2f, 12, st.trim);
-                    k.Solidify(p, new Vector3(6f * s, h, 6f * s));
-                }
-                break;
-            }
-            case Piece.Spire: // Choir work: a fluted needle with rings of light
-            {
-                float r = 6.5f * s, h = Range(rng, 40f, 62f) * s;
-                k.Cyl(at, r * 1.7f, r * 1.4f, 3f, 8, st.trim);
-                k.Cyl(at, r, st.ruined ? r * 0.55f : 0.3f, h, 6, wall, yaw);
-                for (int i = 1; i <= 4; i++)
-                {
-                    float y = h * i / 5f, rr = Mathf.Lerp(r, st.ruined ? r * 0.55f : 0.3f, i / 5f) + 0.5f;
-                    k.Cyl(at + Vector3.up * y, rr, rr, 0.9f, 6, st.accent, yaw);
-                }
-                for (int i = 0; i < 3; i++) // buttress fins leaning in
-                {
-                    Vector3 dir = KitMesh.Turn(yaw + i * 120f, Vector3.forward);
-                    k.Box(at + dir * r * 1.7f, new Vector3(1.4f, h * 0.45f, 4f * s), yaw + i * 120f, wall, 0.3f, -dir * r * 0.9f);
-                }
-                k.Solidify(at, new Vector3(r * 1.5f, h * 0.8f, r * 1.5f), yaw);
-                break;
-            }
-            case Piece.Hangar: // shipyard: long vaulted shed beside a gantry crane
-            {
-                var size = new Vector3(20f, 9f, 26f) * s;
-                k.Box(at, size, yaw, wall);
-                k.Box(at + Vector3.up * size.y, new Vector3(size.x, 5f * s, size.z), yaw, st.trim, 0.55f);
-                k.Windows(at, size, yaw, 1, 6, st.lit, st.dark, lit, rng);
-                k.Solidify(at, new Vector3(size.x, size.y + 4f * s, size.z), yaw);
-                Vector3 crane = at + KitMesh.Turn(yaw, Vector3.right * 14.5f * s);
-                k.Box(crane, new Vector3(2f, 26f * s, 2f), yaw, st.trim);
-                k.Box(crane + Vector3.up * 26f * s, new Vector3(22f * s, 1.6f, 2f), yaw, st.trim);
-                k.Box(crane + Vector3.up * (26f * s + 1.6f), Vector3.one * 1.2f, 0f, st.accent);
-                k.Solidify(crane, new Vector3(2.4f, 26f * s, 2.4f), yaw);
-                break;
-            }
-            case Piece.Mast: // moisture and comms masts between the houses
-                for (int i = 0; i < 3; i++)
-                {
-                    Vector3 p = at + new Vector3(Range(rng, -11f, 11f), 0f, Range(rng, -11f, 11f));
-                    float h = Range(rng, 9f, 17f);
-                    k.Cyl(p, 1.5f, 0.5f, h, 7, st.trim);
-                    for (int j = 1; j <= 3; j++) k.Cyl(p + Vector3.up * h * j * 0.24f, 1.5f, 1.5f, 0.6f, 7, wall);
-                    k.Box(p + Vector3.up * h, new Vector3(0.7f, 0.7f, 0.7f), 0f, st.accent);
-                }
-                break;
+            yield return null;
         }
     }
 
-    // Rooftop machinery: plant rooms, ducts, a dish. What makes a box a building.
-    static void Trim(KitMesh k, Style st, Vector3 at, float w, float yaw, Vector3 roof, System.Random rng)
+    static bool Built(KitMesh k, Vector3 at, float room)
     {
+        foreach (var s in k.Solids)
+        {
+            if (s.center.y - s.size.y * 0.5f > 3f) continue;
+            float reach = (s.size.x + s.size.z) * 0.5f + room * 2f, dx = at.x - s.center.x, dz = at.z - s.center.z;
+            if (dx * dx + dz * dz > reach * reach) continue; // nowhere near: most of the town
+            Vector3 p = Quaternion.Euler(0f, -s.yaw, 0f) * (at - s.center);
+            if (Mathf.Abs(p.x) < s.size.x * 0.5f + room && Mathf.Abs(p.z) < s.size.z * 0.5f + room) return true;
+        }
+        return false;
+    }
+
+    // ── Doors that open ──────────────────────────────────────────────────────
+
+    public bool HasBank { get; private set; }
+    public bool HasGarage { get; private set; }
+    Vector3 bankDoor, garageDoor;
+    public Vector3 BankDoor => transform.position + bankDoor;
+    public Vector3 GarageDoor => transform.position + garageDoor;
+
+    static readonly string[] shops = { "NOODLES", "BAR", "HOTEL", "ARCADE", "CLINIC", "PARTS", "TEA", "LOANS", "TATTOO", "REPAIRS", "CASINO", "DINER" };
+
+    // Somewhere to stand: a lit ring of studs on the paving.
+    static void Mat_(KitMesh k, Vector3 at, float r, Color col)
+    {
+        for (int i = 0; i < 16; i++) k.Box(at + KitMesh.Turn(i * 22.5f, Vector3.forward * r), new Vector3(0.7f, 0.1f, 0.16f), i * 22.5f, col);
+    }
+
+    // A strongroom. The house round it is local work; the step, the great round
+    // door and the name over it are the bank's own, on every world.
+    static void Bank(KitMesh k, Architecture st, Vector3 at, float yaw, System.Random rng, out Vector3 door)
+    {
+        Color stone = Color.Lerp(st.walls[0], new Color(0.2f, 0.21f, 0.24f), 0.6f), gold = st.ruined ? Architecture.Tone(st.kerb, 1.5f) : KitMesh.Glow(RGB(1f, 0.72f, 0.25f), 0.85f);
+        stone.a = 1f;
+        var p = new Pen(k, at, yaw, 1f, rng);
+        p.Box(0f, 0f, 1f, 25f, 1f, 18f, st.trim, 0.98f);
+        st.BankShell(p, stone, gold);
+        // The vault door, seen end on: rings within rings.
+        var facing = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(-90f, 0f, 0f);
         for (int i = 0; i < 4; i++)
         {
-            Vector3 p = roof + KitMesh.Turn(yaw, new Vector3(Range(rng, -0.32f, 0.32f), 0f, Range(rng, -0.32f, 0.32f)) * w);
-            var size = new Vector3(Range(rng, 1.2f, 0.3f * w), Range(rng, 1f, 3.6f), Range(rng, 1.2f, 0.3f * w));
-            k.Box(p, size, yaw, i % 2 == 0 ? st.trim : st.walls[0], 0.92f);
+            float r = 3.3f - i * 0.75f;
+            k.Loft(p.P(0f, 4.6f, -5.4f), facing, new[] { Vector3.zero, Vector3.up * (0.35f + i * 0.16f), Vector3.up * (0.4f + i * 0.16f) },
+                   new[] { Vector2.one * r, Vector2.one * r * 0.97f, Vector2.one * 0.01f }, 24, i % 2 == 0 ? st.trim : i == 1 ? gold : stone);
         }
-        if (rng.NextDouble() < 0.5)
+        k.Word(p.P(0f, st.BankSignY, st.BankSignZ), yaw, "BANK", 3.6f, gold);
+        p.Solid(0f, 0f, 2f, 24f, 19f, 15f);
+        door = p.P(0f, 0f, -9.5f);
+        Mat_(k, door, 3f, gold);
+    }
+
+    // An open bay with the lights on and somebody's engine in pieces.
+    static void Garage(KitMesh k, Architecture st, Vector3 at, float yaw, System.Random rng, out Vector3 door)
+    {
+        Color wall = Color.Lerp(st.walls[0], new Color(0.16f, 0.17f, 0.2f), 0.55f), sign = st.ruined ? Architecture.Tone(st.kerb, 1.5f) : KitMesh.Glow(RGB(0.3f, 0.95f, 1f), 0.9f);
+        wall.a = 1f;
+        var p = new Pen(k, at, yaw, 1f, rng);
+        st.GarageShell(p, wall);
+        p.Box(0f, 0f, 0f, 16f, 0.1f, 14f, new Color(wall.r * 0.6f, wall.g * 0.6f, wall.b * 0.6f, 1f));
+        p.Slab(0f, 6.9f, 0f, 0f, 0f, 0f, 16.8f, 0.3f, 14.4f, wall);
+        for (int i = -1; i <= 1; i++) p.Slab(i * 5f, 6.7f, 0f, 0f, 0f, 0f, 0.4f, 0.15f, 11f, st.lit);
+        p.Box(0f, 7.1f, -8.4f, 18f, 0.25f, 0.2f, sign);
+        p.Box(0f, 8.6f, -8.2f, 16f, 3.6f, 0.3f, RGB(0.05f, 0.06f, 0.08f));
+        k.Word(p.P(0f, 9.2f, -8.5f), yaw, "GARAGE", 2.6f, sign);
+        // Two arms over a stripped speeder, tool racks down the walls.
+        p.Box(0f, 0.1f, 2f, 3f, 0.9f, 5f, st.trim, 0.85f);
+        p.Blob(0f, 1.5f, 2f, 0.7f, 0.45f, 2.2f, st.walls[2 % st.walls.Length], 10, 6);
+        for (int s = -1; s <= 1; s += 2)
         {
-            Vector3 d = roof + KitMesh.Turn(yaw, new Vector3(0.3f, 0f, 0.3f) * w);
-            k.Cyl(d, 0.4f, 0.4f, 3f, 6, st.trim);
-            k.Cyl(d + Vector3.up * 3f, 0.3f, 2.4f, 1.3f, 10, st.walls[0]);
+            p.Tube(s * 3.2f, 0f, 2.5f, s * 3f, 3.6f, 2.3f, 0.35f, 0.22f, st.trim, 8);
+            p.Blob(s * 3f, 3.6f, 2.3f, 0.34f, 0.34f, 0.34f, st.accent, 8, 5);
+            p.Tube(s * 3f, 3.6f, 2.3f, s * 1f, 2.3f, 1.8f, 0.2f, 0.1f, st.trim, 8);
+            for (int i = 0; i < 4; i++) p.Box(s * 7.4f, 0f, -3f + i * 2.6f, 0.9f, 1.2f + (float)rng.NextDouble() * 1.8f, 1.7f, i % 2 == 0 ? st.trim : wall);
+            p.Solid(s * 8.9f, 0f, 0f, 2f, 8f, 15f);
         }
+        p.Solid(0f, 0f, 7f, 18f, 8f, 1.2f);
+        p.Solid(0f, 7.4f, 0f, 18f, 3f, 15f);
+        p.Solid(0f, 0f, 2f, 3f, 2f, 5f);
+        door = p.P(0f, 0f, -5f);
+        Mat_(k, door, 2.6f, sign);
     }
 
-    // The top of a tall tower: stepped cap, mast cluster, beacon.
-    static void Crown(KitMesh k, Style st, Vector3 top, float r, System.Random rng)
+    // A screen on a post, or a tall neon blade.
+    static void Hologram(KitMesh k, Architecture st, Vector3 at, float yaw, Color light, System.Random rng)
     {
-        k.Cyl(top, r * 1.25f, r * 0.95f, 2.4f, 10, st.trim);
-        if (st.ruined) return;
-        k.Cyl(top + Vector3.up * 2.4f, r * 0.7f, r * 0.45f, 4f, 10, st.walls[0]);
-        k.Cyl(top + Vector3.up * 6.4f, r * 0.5f, r * 0.5f, 0.8f, 10, st.accent);
-        float mast = Range(rng, 12f, 22f);
-        k.Cyl(top + Vector3.up * 7.2f, 0.7f, 0.12f, mast, 6, st.trim);
-        k.Cyl(top + new Vector3(r * 0.25f, 7.2f, 0f), 0.3f, 0.1f, mast * 0.6f, 5, st.trim);
-        k.Box(top + Vector3.up * (7.2f + mast), Vector3.one * 1.1f, 0f, st.accent);
+        bool tall = rng.Next(2) == 0;
+        st.SignPost(new Pen(k, at, yaw, 1f, rng), tall);
+        Vector3 foot = at + Vector3.up * (tall ? 1.9f : 2.9f);
+        var size = tall ? new Vector3(0.95f, 4.4f, 0.16f) : new Vector3(3.4f, 1.9f, 0.16f);
+        k.Box(foot, size, yaw, RGB(0.05f, 0.06f, 0.08f));
+        if (!tall)
+        {
+            string name = shops[rng.Next(shops.Length)];
+            float h = Mathf.Min(1.1f, 3.1f / (name.Length * 4 - 1) * 5f);
+            for (int face = 0; face < 2; face++)
+                k.Word(foot + KitMesh.Turn(yaw + face * 180f, Vector3.back * 0.1f) + Vector3.up * (0.95f - h * 0.5f), yaw + face * 180f, name, h, light);
+            k.Box(foot + Vector3.up * 1.9f, new Vector3(3.4f, 0.1f, 0.2f), yaw, light);
+        }
+        else for (int face = -1; face <= 1; face += 2)
+            for (int i = 0; i < 5; i++) // bars of light: writing nobody from here can read
+                k.Box(foot + KitMesh.Turn(yaw, new Vector3(0f, size.y * (0.08f + i * 0.18f), face * 0.09f)),
+                      new Vector3(size.x * Range(rng, 0.35f, 0.85f), size.y * 0.11f, 0.04f), yaw, i == 2 ? st.lit : light);
+        k.Solidify(at, new Vector3(0.7f, 5f, 0.7f), yaw);
     }
 
-    static void Pad(KitMesh k, Style st, Vector3 at, float r, float yaw, System.Random rng, double shipChance)
+    void Raise(KitMesh k, Architecture st, Architecture.Form form, Vector3 at, float yaw, float s, System.Random rng)
     {
-        k.Cyl(at, r * 1.06f, r, 2f, 16, st.trim);
-        k.Solidify(at, new Vector3(r * 1.5f, 2f, r * 1.5f), yaw);
-        for (int i = 0; i < 8; i++)
-            k.Box(at + KitMesh.Turn(i * 45f, Vector3.forward * r * 0.9f) + Vector3.up * 2f,
-                  new Vector3(0.8f, 0.6f, 0.8f), 0f, st.accent);
-        if (st.ruined || rng.NextDouble() > shipChance) return;
-        // Somebody's freighter, in for the day.
-        Vector3 deck = at + Vector3.up * 3.2f;
-        float s = r / 15f;
-        k.Box(deck, new Vector3(7f, 3f, 13f) * s, yaw, st.walls[0], 0.75f);
-        k.Box(deck + KitMesh.Turn(yaw, new Vector3(0f, 1f, -2f) * s), new Vector3(17f, 1f, 6f) * s, yaw, st.trim, 0.8f);
-        k.Box(deck + KitMesh.Turn(yaw, new Vector3(0f, 2.8f, 3f) * s), new Vector3(3f, 1.6f, 4f) * s, yaw, st.lit, 0.6f);
-        k.Solidify(at + Vector3.up * 2f, new Vector3(8f, 5f, 13f) * s, yaw);
+        k.Part(form.grade);
+        var p = new Pen(k, at, yaw, s, rng);
+        if (st.ruined)
+        {
+            // What's left: some of it down to rubble. Never the hall.
+            bool gone = form != st.hall && System.Array.IndexOf(st.crown, form) < 0 && rng.NextDouble() < 0.22;
+            st.Rubble(p, gone);
+            if (gone) return;
+        }
+        form.draw(p);
     }
 
     // ── Traffic: skiffs on the ring roads, haulers above the roofs ───────────
@@ -498,15 +425,10 @@ public class Settlement : MonoBehaviour
     Craft[] craft;
     Mesh mesh, craftMesh;
 
-    void AddTraffic(Style st, System.Random rng, Material mat, int count)
+    void AddTraffic(Architecture st, System.Random rng, Material mat, int count)
     {
         var k = new KitMesh(6f);
-        k.Box(Vector3.zero, new Vector3(2.4f, 1.2f, 6f), 0f, st.walls[2], 0.7f);
-        k.Box(new Vector3(0f, 1.1f, 0.6f), new Vector3(1.4f, 0.8f, 2f), 0f, st.lit, 0.7f);
-        k.Box(new Vector3(-1.7f, 0.1f, -1.8f), new Vector3(1f, 1f, 3f), 0f, st.trim);
-        k.Box(new Vector3(1.7f, 0.1f, -1.8f), new Vector3(1f, 1f, 3f), 0f, st.trim);
-        k.Box(new Vector3(-1.7f, 0.3f, -3.5f), new Vector3(0.7f, 0.6f, 0.5f), 0f, st.accent);
-        k.Box(new Vector3(1.7f, 0.3f, -3.5f), new Vector3(0.7f, 0.6f, 0.5f), 0f, st.accent);
+        st.Craft(new Pen(k, Vector3.zero, 0f, 1f, rng));
         craftMesh = k.Build("Skiff");
 
         craft = new Craft[count];
@@ -530,7 +452,11 @@ public class Settlement : MonoBehaviour
         MoveTraffic(0f);
     }
 
-    void Update() { if (craft != null) MoveTraffic(Time.time); }
+    void Update()
+    {
+        if (craft == null || Camera.main == null) return;
+        if ((Camera.main.transform.position - transform.position).sqrMagnitude < 2600f * 2600f) MoveTraffic(Time.time);
+    }
 
     void MoveTraffic(float time)
     {

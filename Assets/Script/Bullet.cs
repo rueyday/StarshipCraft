@@ -14,6 +14,8 @@ public class Bullet : MonoBehaviour
 {
     public Faction faction;
     public int damage = 1;      // charged shots (Gun Mk III) hit for more
+    public Grade force;         // what it can knock down: see Breakage
+    public bool Ghost;          // a friend's shot: seen, but it does its damage over there
 
     // Every bolt in flight. ClearWorld/DespawnTransient walk this instead of
     // paying for a FindObjectsOfType sweep.
@@ -30,12 +32,14 @@ public class Bullet : MonoBehaviour
     float age;
 
     public static Bullet Spawn(Vector3 pos, Vector3 velocity, Faction faction,
-                               Collider owner = null, int damage = 1, float scale = 1f)
+                               Collider owner = null, int damage = 1, float scale = 1f, Grade force = Grade.Light)
     {
         Bullet b = pool.Count > 0 ? pool.Pop() : Build();
         b.faction = faction;
         b.damage = damage;
+        b.force = force;
         b.age = 0f;
+        b.Ghost = false;
 
         Color c = FX.Accent(faction);
         b.rend.sharedMaterial = BoltMat(faction, damage > 1);
@@ -133,6 +137,13 @@ public class Bullet : MonoBehaviour
         Live.Clear();
     }
 
+    // Wingmen fly close: their stray fire stops on your hull but does no harm.
+    public static bool Friends(Faction a, Faction b) => (a == Faction.Enemy) == (b == Faction.Enemy);
+
+    // Raiders are built cheap and come apart fast; your hull takes bolts one at a
+    // time, so "soaks 2 hits" on the shield means two bolts.
+    public static int Hits(Faction struck, int damage) => struck == Faction.Enemy ? damage + 2 : damage;
+
     void OnCollisionEnter(Collision col2)
     {
         var other = col2.collider.attachedRigidbody;
@@ -147,7 +158,7 @@ public class Bullet : MonoBehaviour
         {
             FX.Impact(transform.position, new Color(1f, 0.8f, 0.5f));
             if (faction == Faction.Player && gm != null) gm.OnPlayerHitConfirm();
-            ast.Hit(faction == Faction.Player);
+            if (!Ghost) ast.Hit(faction == Faction.Player);
             Despawn();
             return;
         }
@@ -155,21 +166,30 @@ public class Bullet : MonoBehaviour
         var ship = other != null ? other.GetComponent<Ship>() : null;
         if (ship != null)
         {
-            if (ship.faction == faction) { Despawn(); return; }
+            if (Friends(ship.faction, faction)) { Despawn(); return; }
+            if (Ghost) { FX.Impact(transform.position, new Color(1f, 0.8f, 0.55f)); Despawn(); return; }
 
             if (gm != null)
             {
                 if (ship == gm.PlayerShip) gm.OnPlayerDamaged(-travel); // toward the shooter
                 else if (faction == Faction.Player) gm.OnPlayerHitConfirm();
             }
-            if (faction == Faction.Player) ship.PlayerHitTime = Time.time; // streak credit
-            ship.TakeHit(col2.GetContact(0).point, damage);
+            if (faction == Faction.Player) { ship.PlayerHitTime = Time.time; ship.HitBy = -1; } // streak credit
+            ship.TakeHit(col2.GetContact(0).point, Hits(ship.faction, damage));
             Despawn();
             return;
         }
 
-        // Ground, carrier, buildings: nothing breaks, but the shot visibly lands.
+        // Ground and buildings: with a big enough gun they come apart. Only the
+        // player's shots do it, or a stray patrol would level the capital.
         Vector3 at = col2.GetContact(0).point;
+        if (faction == Faction.Player && gm != null && gm.Surface != null)
+        {
+            var wall = col2.collider.GetComponent<Breakage.Wall>();
+            // On a demolition job Mab loads breaching rounds: any gun will do.
+            if (wall == null) gm.Surface.Blast(at, travel, Campaign.Digging && force < Grade.Heavy ? Grade.Heavy : force);
+            else if (wall.owner.Hit(wall.part, at, travel, Campaign.Breaching ? Grade.Giant : force, damage)) gm.CameraShake(0.5f);
+        }
         FX.Impact(at, new Color(1f, 0.8f, 0.55f));
         SFX.Play(SFX.Id.Hit, at, 0.5f, 0.8f);
         Despawn();

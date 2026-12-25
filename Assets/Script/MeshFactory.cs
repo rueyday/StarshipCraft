@@ -172,6 +172,53 @@ public static class MeshFactory
         return m;
     }
 
+    // An open bell along +Z: outer wall, rolled lip, and an inner wall you can
+    // see down. Radius r0 at z=0, r1 at the mouth.
+    public static Mesh CreateBell(float r0, float r1, float height, int segs = 16)
+    {
+        string key = $"bell|{r0}|{r1}|{height}|{segs}";
+        Mesh hit;
+        if (cones.TryGetValue(key, out hit) && hit != null) return hit;
+        var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+        const float skin = 0.93f;
+        for (int wall = 0; wall < 2; wall++)
+        {
+            float k = wall == 0 ? 1f : skin, side = wall == 0 ? 1f : -1f;
+            int b = v.Count;
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = i * Mathf.PI * 2f / segs;
+                Ring(v, n, uv, a, r0 * k, r1 * k, height,
+                     new Vector3(height * Mathf.Cos(a), height * Mathf.Sin(a), r0 - r1).normalized * side, i / (float)segs);
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                int o = b + i * 2;
+                if (wall == 0) t.AddRange(new[] { o, o + 2, o + 1, o + 2, o + 3, o + 1 });
+                else           t.AddRange(new[] { o, o + 1, o + 2, o + 2, o + 1, o + 3 });
+            }
+        }
+        int lip = v.Count;
+        for (int i = 0; i <= segs; i++)
+        {
+            float a = i * Mathf.PI * 2f / segs;
+            for (int e = 0; e < 2; e++)
+            {
+                float rad = e == 0 ? r1 : r1 * skin;
+                v.Add(new Vector3(Mathf.Cos(a) * rad, Mathf.Sin(a) * rad, height));
+                n.Add(Vector3.forward); uv.Add(new Vector2(i / (float)segs, e));
+            }
+        }
+        for (int i = 0; i < segs; i++)
+        {
+            int o = lip + i * 2;
+            t.AddRange(new[] { o, o + 2, o + 1, o + 2, o + 3, o + 1 });
+        }
+        var m = Build("Bell", v.ToArray(), t.ToArray(), uv.ToArray(), n.ToArray());
+        cones[key] = m;
+        return m;
+    }
+
     // One column of the side wall: base vertex (v=0) then top vertex (v=1).
     static void Ring(List<Vector3> v, List<Vector3> n, List<Vector2> uv,
                      float a, float r0, float r1, float height, Vector3 nrm, float u)
@@ -227,18 +274,83 @@ public static class MeshFactory
         return Build("Hull", v.ToArray(), t.ToArray(), uv.ToArray(), null, true);
     }
 
-    // Icosphere with Perlin-noise displacement — looks like a rocky asteroid
+    // How far out a rock's skin is along n: lumps, a long axis, a few flat
+    // faces where pieces came off, and a crater or two. Between 0.6 and 1.3.
+    static float Rock(Vector3 n, Vector3[] cuts, float[] depth, Vector3 axis, int seed)
+    {
+        float r = 0.74f + 0.5f * Mathf.PerlinNoise(n.x * 1.8f + n.y * 0.9f + seed * 0.137f, n.z * 1.8f - n.y * 1.1f + seed * 0.093f)
+                + 0.1f * (Mathf.PerlinNoise(n.x * 5f - n.y * 4f + seed * 0.31f, n.z * 5f + n.y * 3f + 60f) - 0.5f);
+        r *= 0.86f + 0.2f * Mathf.Abs(Vector3.Dot(n, axis));
+        for (int i = 0; i < cuts.Length; i++)
+        {
+            float d = Vector3.Dot(n, cuts[i]);
+            if (i < 4) { if (d > 0f && r * d > depth[i]) r = depth[i] / d; } // a face
+            else if (d > 0.86f) { float t = (d - 0.86f) / 0.14f; r -= 0.13f * Mathf.Sin(Mathf.Min(1f, t * 1.6f) * Mathf.PI * 0.5f) - 0.05f * Mathf.Clamp01(1f - t * 5f); }
+        }
+        return r;
+    }
+
+    static void RockPlan(int seed, out Vector3[] cuts, out float[] depth)
+    {
+        var rng = new System.Random(seed);
+        cuts = new Vector3[7]; depth = new float[7];
+        for (int i = 0; i < cuts.Length; i++)
+        {
+            float y = (float)rng.NextDouble() * 2f - 1f, a = (float)rng.NextDouble() * Mathf.PI * 2f, s = Mathf.Sqrt(1f - y * y);
+            cuts[i] = new Vector3(Mathf.Cos(a) * s, y, Mathf.Sin(a) * s);
+            depth[i] = 0.7f + 0.2f * (float)rng.NextDouble();
+        }
+    }
+
+    // A chipped, cratered rock. Small enough for Unity to batch: keep it at 2.
     public static Mesh CreateAsteroidMesh(int seed, float radius = 1f)
     {
         var (verts, tris) = Icosphere(2);
+        Vector3[] cuts; float[] depth;
+        RockPlan(seed, out cuts, out depth);
         for (int i = 0; i < verts.Length; i++)
         {
-            float n = Mathf.PerlinNoise(
-                verts[i].x * 1.8f + seed * 0.137f,
-                verts[i].z * 1.8f + seed * 0.093f);
-            verts[i] = verts[i].normalized * radius * (0.72f + n * 0.56f);
+            Vector3 n = verts[i].normalized;
+            verts[i] = n * radius * Rock(n, cuts, depth, cuts[6], seed);
         }
         return BuildSphere("Asteroid", verts, tris);
+    }
+
+    // Half of a big one (side -1 or 1 along x), broken open. Submesh 0 is the
+    // old skin, 1 the torn face.
+    public static Mesh CreateHalfRock(int seed, float radius, int side, int subs)
+    {
+        var (verts, tris) = Icosphere(subs);
+        Vector3[] cuts; float[] depth;
+        RockPlan(seed, out cuts, out depth);
+        var torn = new bool[verts.Length];
+        for (int i = 0; i < verts.Length; i++)
+        {
+            Vector3 n = verts[i].normalized, p = n * radius * Rock(n, cuts, depth, cuts[6], seed);
+            if (subs > 3) p += n * radius * 0.05f * (Mathf.PerlinNoise(n.x * 14f + n.y * 9f + 50f, n.z * 14f - n.y * 9f + 50f) - 0.5f);
+            if (p.x * side < 0f)
+            {
+                torn[i] = true; // crags on the break, the same ones on both halves
+                float crag = Mathf.PerlinNoise(p.y * 0.022f + 90f, p.z * 0.022f + 90f) - 0.5f + 0.45f * Mathf.Abs(Mathf.PerlinNoise(p.y * 0.07f + 90f, p.z * 0.07f + 90f) - 0.5f);
+                p.x = crag * radius * 0.24f * Mathf.Clamp01(-p.x * side / (radius * 0.12f));
+            }
+            verts[i] = p;
+        }
+        var m = BuildSphere("HalfRock", verts, tris);
+        var skin = new List<int>(); var face = new List<int>();
+        var all = m.vertices; var normals = m.normals; var uv = m.uv; tris = m.triangles;
+        for (int i = 0; i < tris.Length; i += 3)
+        {
+            // BuildSphere only adds copies at the end, so ask the point itself.
+            bool open = tris[i] < torn.Length && tris[i + 1] < torn.Length && tris[i + 2] < torn.Length
+                ? torn[tris[i]] && torn[tris[i + 1]] && torn[tris[i + 2]]
+                : (normals[tris[i]] + normals[tris[i + 1]] + normals[tris[i + 2]]).x * side < -1.8f && Mathf.Abs(all[tris[i]].x) < radius * 0.12f;
+            var to = open ? face : skin;
+            to.Add(tris[i]); to.Add(tris[i + 1]); to.Add(tris[i + 2]);
+        }
+        m.subMeshCount = 2;
+        m.SetTriangles(skin, 0); m.SetTriangles(face, 1);
+        return m;
     }
 
     static Mesh unitSphere;

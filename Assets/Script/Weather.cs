@@ -37,7 +37,7 @@ public class Weather : MonoBehaviour
         var ship = gm != null ? gm.PlayerShip : null;
         if (ship == null) { Apply(WeatherKind.None, 0f, Vector3.down, Vector3.zero); return; }
 
-        Vector3 pos = ship.transform.position;
+        Vector3 pos = gm.Focus.position;
         WeatherKind kind = WeatherKind.None;
         float k = 0f;
         Vector3 down = Vector3.down;
@@ -82,27 +82,27 @@ public class Weather : MonoBehaviour
             {
                 case WeatherKind.Dust:
                     RenderSettings.fogColor = new Color(0.6f, 0.46f, 0.28f);
-                    RenderSettings.fogDensity = 0.0006f + k * 0.0016f;
+                    RenderSettings.fogDensity = 0.0006f + k * 0.00112f;
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.42f, 0.3f, 0.15f), k);
                     break;
                 case WeatherKind.Cloud:
                     RenderSettings.fogColor = new Color(0.75f, 0.78f, 0.82f);
-                    RenderSettings.fogDensity = 0.0005f + k * 0.0011f;
+                    RenderSettings.fogDensity = 0.0005f + k * 0.00077f;
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.45f, 0.5f, 0.58f), k);
                     break;
                 case WeatherKind.Snow:
                     RenderSettings.fogColor = new Color(0.7f, 0.78f, 0.88f);
-                    RenderSettings.fogDensity = 0.0005f + k * 0.0014f;
+                    RenderSettings.fogDensity = 0.0005f + k * 0.00098f;
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.52f, 0.62f, 0.74f), k);
                     break;
                 case WeatherKind.Ember:
                     RenderSettings.fogColor = new Color(0.3f, 0.13f, 0.07f);
-                    RenderSettings.fogDensity = 0.0006f + k * 0.0017f;
+                    RenderSettings.fogDensity = 0.0006f + k * 0.00119f;
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.24f, 0.08f, 0.04f), k);
                     break;
                 case WeatherKind.Aurora:
                     RenderSettings.fogColor = new Color(0.25f, 0.6f, 0.55f);
-                    RenderSettings.fogDensity = 0.0004f + k * 0.0007f; // clear-ish: you can see it sing
+                    RenderSettings.fogDensity = 0.0004f + k * 0.00049f; // clear-ish: you can see it sing
                     skyTarget = Color.Lerp(SpaceBg, new Color(0.08f, 0.3f, 0.3f), k);
                     break;
                 case WeatherKind.Quiet:

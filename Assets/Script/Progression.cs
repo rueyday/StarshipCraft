@@ -40,6 +40,9 @@ public static class Progression
         credits = PlayerPrefs.GetInt(KeyCredits, 0);
     }
 
+    // PlayerPrefs was rewritten underneath us (SaveGame).
+    public static void Reload() { loaded = dirty = false; }
+
     public static int Xp
     {
         get { Load(); return xp; }
@@ -93,6 +96,8 @@ public static class Progression
     public static int OnMine(int scoreValue)   => Grant(Mathf.Max(1, scoreValue / 20), Mathf.Max(1, scoreValue / 10));
     public static int OnMission(int minutes)   => Grant(MissionXp(minutes), MissionCredits(minutes));
 
+    public static int OnJob(int xp, int credits) => Grant(xp, credits); // Jobs, on the ground
+
     // Tuned so mission pay alone reaches Mk III's level before III-5 hands it
     // over, and the cap lands in Act V — kills on top of that run ahead of it.
     public static int MissionXp(int minutes)      => minutes * 10;
@@ -130,6 +135,37 @@ public static class Progression
         PlayerPrefs.Save();
     }
 
+    // ── The basic shield ─────────────────────────────────────────────────────
+    // Fitted to every ship the pilot flies, whatever it is built of: soaks a few
+    // hits, then needs peace and quiet to come back. Shield blocks are the real
+    // thing: a separate, bigger pool on top, that recovers sooner and faster.
+    // The marks bought are campaign flags, like the speeder's.
+    public const int MaxField = 4;
+    static readonly int[] fieldHits = { 2, 3, 4, 6 };
+    static readonly int[] fieldCost = { 120, 320, 700 };
+
+    public static int FieldLevel
+    {
+        get
+        {
+            for (int n = MaxField; n > 1; n--) if (Campaign.HasFlag(fieldFlag[n - 1])) return n;
+            return 1;
+        }
+    }
+    static readonly string[] fieldFlag = { "", "FIELD:2", "FIELD:3", "FIELD:4" };
+
+    public static int FieldHits(int level) => fieldHits[Mathf.Clamp(level, 1, MaxField) - 1];
+    public static int FieldCost(int level) => level >= MaxField ? 0 : fieldCost[Mathf.Max(1, level) - 1]; // to the next one
+
+    public static bool UpgradeField()
+    {
+        int now = FieldLevel;
+        if (now >= MaxField || !TrySpend(FieldCost(now))) return false;
+        Campaign.SetFlag(fieldFlag[now]);
+        Flush();
+        return true;
+    }
+
     // ── The catalogue ────────────────────────────────────────────────────────
 
     // Level at which (type, mk) goes on sale. Mk I basics at level 1.
@@ -145,6 +181,7 @@ public static class Progression
             case BlockType.Cannon:   return mk >= 3 ? 11 : mk == 2 ? 8 : 4;
             case BlockType.Shield:   return mk >= 3 ? 12 : mk == 2 ? 9 : 5;
             case BlockType.Reactor:  return mk >= 3 ? 12 : mk == 2 ? 9 : 5;
+            case BlockType.Missile:  return mk >= 3 ? 10 : mk == 2 ? 7 : 3;
             default:                 return 1;
         }
     }
@@ -162,6 +199,7 @@ public static class Progression
             case BlockType.Cannon:   return mk >= 3 ? 500 : mk == 2 ? 300 : 150;
             case BlockType.Shield:   return mk >= 3 ? 600 : mk == 2 ? 380 : 200;
             case BlockType.Reactor:  return mk >= 3 ? 520 : mk == 2 ? 320 : 160;
+            case BlockType.Missile:  return mk >= 3 ? 450 : mk == 2 ? 260 : 120;
             default:                 return 0;
         }
     }

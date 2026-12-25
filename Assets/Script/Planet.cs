@@ -323,7 +323,7 @@ public class SpacePlanet : MonoBehaviour
         for (int i = gm.Ships.Count - 1; i >= 0; i--)
         {
             var s = gm.Ships[i];
-            if (s == null || !InRing(s.transform.position)) continue;
+            if (s == null || s.Remote || !InRing(s.transform.position)) continue;
             Vector3 hit = s.transform.position + Random.onUnitSphere * 2f;
             FX.Impact(hit, new Color(1f, 0.85f, 0.5f));
             s.TakeHit(hit);
@@ -384,15 +384,19 @@ public static class WorldArt
 
     static float PN(float x, float y, int lattice, int seed)
     {
-        int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+        // Plain casts: a world asks for this ten million times.
+        int x0 = (int)x, y0 = (int)y;
+        if (x0 > x) x0--;
+        if (y0 > y) y0--;
         float fx = x - x0, fy = y - y0;
         fx = fx * fx * (3f - 2f * fx);
         fy = fy * fy * (3f - 2f * fy);
         int xa = ((x0 % lattice) + lattice) % lattice, xb = (xa + 1) % lattice;
         int ya = ((y0 % lattice) + lattice) % lattice, yb = (ya + 1) % lattice;
-        return Mathf.Lerp(
-            Mathf.Lerp(Hash(xa, ya, seed), Hash(xb, ya, seed), fx),
-            Mathf.Lerp(Hash(xa, yb, seed), Hash(xb, yb, seed), fx), fy);
+        float a = Hash(xa, ya, seed), b = Hash(xb, ya, seed), c = Hash(xa, yb, seed), d = Hash(xb, yb, seed);
+        a += (b - a) * fx;
+        c += (d - c) * fx;
+        return a + (c - a) * fy;
     }
 
     public static float Fbm(float u, float v, int lattice, int seed, int oct)
@@ -409,10 +413,54 @@ public static class WorldArt
         return sum / norm;
     }
 
+    // Fbm for a run of samples along one row of an n by n grid, starting at `from`
+    // and going round the end. The same numbers as asking one at a time, but a
+    // lattice corner is hashed once instead of for every sample beside it.
+    public static void FbmRow(int z, int n, int from, int count, int lattice, int seed, int oct, float[] into)
+    {
+        for (int i = 0; i < count; i++) into[i] = 0f;
+        float v = z / (float)n, amp = 0.5f, norm = 0f;
+        int l = lattice;
+        for (int o = 0; o < oct; o++)
+        {
+            float fy = v * l;
+            int ya = (int)fy, s = seed + o * 37, was = -2;
+            fy -= ya;
+            fy = fy * fy * (3f - 2f * fy);
+            ya %= l;
+            int yb = (ya + 1) % l;
+            float a = 0f, b = 0f, c = 0f, d = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                int x = from + i;
+                if (x >= n) x -= n;
+                float fx = x / (float)n * l;
+                int xa = (int)fx;
+                fx -= xa;
+                if (xa != was)
+                {
+                    int xb = (xa + 1) % l;
+                    if (xa == was + 1) { a = b; c = d; }
+                    else { a = Hash(xa % l, ya, s); c = Hash(xa % l, yb, s); }
+                    b = Hash(xb, ya, s);
+                    d = Hash(xb, yb, s);
+                    was = xa;
+                }
+                fx = fx * fx * (3f - 2f * fx);
+                float p = a + (b - a) * fx, q = c + (d - c) * fx;
+                into[i] += amp * (p + (q - p) * fy);
+            }
+            norm += amp;
+            amp *= 0.5f;
+            l *= 2;
+        }
+        for (int i = 0; i < count; i++) into[i] /= norm;
+    }
+
     // ── Textures ────────────────────────────────────────────────────────────
 
     const int Res = 256;
-    static Texture2D plateTex, rockTex, haloTex, bandTex;
+    static Texture2D plateTex, rockTex, haloTex, bandTex, cloudTex;
 
     // Grey-scale so one sheet serves every tint through the material's colour.
     static Texture2D Make(string texName, int w, int h, Color32[] px, bool tile)
@@ -425,6 +473,23 @@ public static class WorldArt
         t.SetPixels32(px);
         t.Apply(true);
         return t;
+    }
+
+    // Plain billows, stretched to the full range: the inside of a cloud bank.
+    public static Texture2D CloudTex()
+    {
+        if (cloudTex != null) return cloudTex;
+        const int n = 128;
+        var px = new Color32[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float g = Fbm(x / (float)n, y / (float)n, 4, 71, 4);
+                byte c = (byte)(255f * Mathf.Clamp01((g - 0.5f) * 1.9f + 0.5f));
+                px[y * n + x] = new Color32(c, c, c, 255);
+            }
+        cloudTex = Make("cloud", n, n, px, true);
+        return cloudTex;
     }
 
     // Hull plating: panel grid, per-panel tone variation, rivets, weld grime.
