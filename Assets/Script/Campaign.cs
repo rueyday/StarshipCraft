@@ -50,6 +50,17 @@ public class Campaign : MonoBehaviour
     // From Act II the hostiles are Foundry batches: identical Legion hulls.
     public bool LegionSky => Active && !IsContract && StoryData.ActIndexOf(MissionIndex) >= 1;
 
+    // Whose colours the next ship of this side flies. The Concord is the wing you
+    // fly with from Act II until you leave it, and then what comes after you.
+    public bool Concord(Faction side)
+    {
+        if (!Active || IsContract || Stage == null) return false;
+        float share = StoryData.ConcordShare(Current, Stage);
+        if (side == Faction.Enemy) return share > 0f && Random.value < share;
+        int act = StoryData.ActIndexOf(MissionIndex);
+        return act >= 1 && act <= 3 && share == 0f;
+    }
+
     int stage;
     float stageTimer;      // Survive / Defend / Scan accumulator
     int killCount, mineCount;
@@ -74,7 +85,6 @@ public class Campaign : MonoBehaviour
     NPCController hailWing;    // or nearest ordinary wingman
     float hailCooldown;
     bool hailRequested;        // set by the HUD button, consumed in Tick
-    readonly Dictionary<NPCController, string> callsigns = new Dictionary<NPCController, string>();
     int callsignN;
 
     Choice pendingChoice;      // queued; shown once the comms line is clear
@@ -87,9 +97,9 @@ public class Campaign : MonoBehaviour
     // NextStage's clear never kills it early; it dies on its own terms.
     Ship bossShip;
     int bossBlocks0;
-    public string BossName => Stage != null && Stage.boss.Length > 0 && bossShip != null
+    public string BossName => Stage != null && Stage.boss.Length > 0 && (bossShip != null || Boarding.Fighting)
                             ? NpcData.BossName(Stage.boss) : "";
-    public float Boss01 => bossShip != null && bossBlocks0 > 0
+    public float Boss01 => Boarding.Fighting ? Boarding.Left01 : bossShip != null && bossBlocks0 > 0
                          ? Mathf.Clamp01((bossShip.BlockCount - 1f) / (bossBlocks0 - 1f)) : 0f;
 
     readonly HashSet<string> barksFired = new HashSet<string>(); // per mission
@@ -102,8 +112,6 @@ public class Campaign : MonoBehaviour
     float hudT;
 
     public bool ChoicePending => pendingChoice != null;
-    public bool ChoiceShown => choiceShown;
-    public Choice CurrentChoice => pendingChoice;
     public float Choice01 => choiceShown ? Mathf.Clamp01(choiceT / ChoiceTime) : 0f;
     public string HailLabel =>
         hailNpc != null ? hailNpc.label : hailWing != null ? hailWing.Callsign : "";
@@ -150,10 +158,19 @@ public class Campaign : MonoBehaviour
     {
         PlayerPrefs.DeleteKey(KeyProgress);
         PlayerPrefs.DeleteKey(KeyMk3);
-        PlayerPrefs.DeleteKey(KeyFlags);
-        flags = null;
-        PlayerPrefs.Save();
+        Flags.RemoveWhere(f => !OfPilot(f));
+        SaveFlags();
     }
+
+    // What the pilot bought, won and found, kept beside the story's own flags.
+    static readonly string[] pilots = { "CORE:", "FIELD:", "RACE:", "BIKE:", "JET:", "BANK:", "JOB:", "SLAIN:", "SEEN:", "SUN:" };
+    static bool OfPilot(string flag)
+    {
+        foreach (var p in pilots) if (flag.StartsWith(p, System.StringComparison.Ordinal)) return true;
+        return false;
+    }
+
+    public static void ResetPilot() { Flags.RemoveWhere(OfPilot); SaveFlags(); Crafting.Reset(); FleetBattle.ForgetWins(); }
 
     // PlayerPrefs was rewritten underneath us (SaveGame).
     public static void Reload() { flags = null; }
@@ -220,7 +237,7 @@ public class Campaign : MonoBehaviour
         int colon = line.IndexOf(':');
         if (colon < 2) return line;
         bool set = HasFlag(line.Substring(1, colon - 1));
-        return (c == '?') == set ? line.Substring(colon + 1) : null;
+        return (c == '?') == set ? Conditional(line.Substring(colon + 1)) : null; // there may be another
     }
 
     // Choice consequences on an objective's numbers. A leading '!' on the
@@ -237,18 +254,72 @@ public class Campaign : MonoBehaviour
         }
         return d;
     }
+    // A step for one side of a choice only; the other side never sees it.
+    static bool Applies(Objective o)
+    {
+        if (o.only.Length == 0) return true;
+        bool neg = o.only[0] == '!';
+        return HasFlag(neg ? o.only.Substring(1) : o.only) != neg;
+    }
+
     static int EffEnemies(Objective o) => Mathf.Max(0, o.enemies + Mod(o, m => m.enemies));
     static int EffAllies(Objective o)  => Mathf.Max(0, o.allies + Mod(o, m => m.allies));
     static int EffCount(Objective o)   => Mathf.Max(1, o.count + Mod(o, m => m.count));
+
+    // ── Checkpoints ──────────────────────────────────────────────────────────
+    // The step a mission had reached when the pilot left it, kept as a flag
+    // ("AT:VI-2:3") so saves and save codes carry it. By code, not index: a
+    // mission added later mustn't move it. Contracts have none.
+
+    static string CheckKey(Mission m) => "AT:" + m.code + ":";
+
+    public static int Checkpoint(int flatIndex)
+    {
+        var m = StoryData.At(flatIndex);
+        return m == null ? 0 : StepBack(m, FlagWith(CheckKey(m)));
+    }
+
+    // Where a saved step can really start from. Every flight begins at the
+    // carrier, so a step that ends there would finish itself: go one back.
+    public static int StepBack(Mission m, string saved)
+    {
+        int s;
+        if (!int.TryParse(saved, out s) || s < 1 || s >= m.objectives.Length) return 0;
+        while (s > 0 && m.objectives[s].zone == "SPACE" && m.objectives[s].anchor == "CARRIER" &&
+               (m.objectives[s].kind == ObjKind.Goto || m.objectives[s].kind == ObjKind.Land || m.objectives[s].kind == ObjKind.Escort)) s--;
+        return s;
+    }
+
+    void SaveCheckpoint()
+    {
+        if (IsContract || Current == null || stage < 1) return;
+        SwapFlag(CheckKey(Current), stage.ToString());
+    }
+
+    static void ClearCheckpoint(Mission m)
+    {
+        if (FlagWith(CheckKey(m)).Length > 0) DropFlag(CheckKey(m));
+    }
+
+    static void DropFlag(string key)
+    {
+        Flags.RemoveWhere(f => f.StartsWith(key, System.StringComparison.Ordinal));
+        SaveFlags();
+    }
 
     // ── Mission lifecycle ────────────────────────────────────────────────────
 
     // Selected from the story menu. The shipyard opens next; OnLaunch starts
     // the clock once the player actually flies.
-    public void Select(int flatIndex)
+    // It goes on from its checkpoint unless asked to start over.
+    public void Select(int flatIndex, bool startOver = false)
     {
         int i = Mathf.Clamp(flatIndex, 0, StoryData.MissionCount - 1);
+        if (startOver) ClearCheckpoint(StoryData.At(i));
+        int from = Checkpoint(i);
         Begin(StoryData.At(i), i, false);
+        stage = from;
+        while (Stage != null && !Applies(Stage)) stage++;
     }
 
     // A Guild contract: same engine, free-flight rules, no story progress.
@@ -270,6 +341,7 @@ public class Campaign : MonoBehaviour
         deed = skipAsked = false;
         doT = 0f;
         ClearRigs();
+        FleetBattle.Forget();
         complete = false;
         completeT = 0f;
         comms.Clear();
@@ -317,8 +389,9 @@ public class Campaign : MonoBehaviour
         if (!launchedOnce)
         {
             launchedOnce = true;
-            if (Current.intro != null) Say(Current.intro);
-            // Stage 0's own lines and choice play here, since NextStage
+            if (stage > 0) Say("MAB|Picking up where you left off. Step " + (stage + 1) + ".");
+            else if (Current.intro != null) Say(Current.intro);
+            // The opening stage's own lines and choice play here, since NextStage
             // never runs for the opening objective.
             var o = Stage;
             if (o != null)
@@ -348,35 +421,27 @@ public class Campaign : MonoBehaviour
                 return false;
             }
 
+        // A step that is flown into somebody's bay needs a ship that fits through the door.
+        if (bp.Big && StepsTo("DOCK") >= 0 && StepsTo("DOCK") != Never)
+        {
+            why = "Too big for the bay in this mission — bring a ship under " + ShipBlueprint.BigFrom + " blocks";
+            return false;
+        }
+
         if (!Current.requireResonantHull) return true;
 
         int mk3 = 0;
-        float mass = 0f, thrust = 0f;
-        Vector3 com = Vector3.zero, tc = Vector3.zero;
-        foreach (var kv in bp.Blocks)
-        {
-            if (kv.Value.mk >= 3) mk3++;
-            float m = ShipBlueprint.MassOf(kv.Value);
-            mass += m;
-            com += (Vector3)kv.Key * m;
-            if (kv.Value.type == BlockType.Thruster)
-            {
-                float t = ShipBlueprint.ThrustMult(kv.Value);
-                thrust += t;
-                tc += (Vector3)kv.Key * t;
-            }
-        }
+        foreach (var kv in bp.Blocks) if (kv.Value.mk >= 3) mk3++;
         if (mk3 < 3)
         {
             why = "The Choir needs 3 Mk III blocks — you have " + mk3;
             return false;
         }
-        if (mass <= 0f || thrust <= 0f) { why = "The hull needs engines"; return false; }
-        com /= mass;
-        Vector2 off = new Vector2(tc.x / thrust - com.x, tc.y / thrust - com.y);
-        if (off.magnitude > 0.25f)
+        var w = bp.Weigh();
+        if (w.push <= 0f) { why = "The hull needs engines"; return false; }
+        if (!w.Straight)
         {
-            why = "Thrust line off the mass line by " + off.magnitude.ToString("0.00") +
+            why = "Thrust line off the mass line by " + w.Veer.ToString("0.00") +
                   " — align the markers";
             return false;
         }
@@ -409,6 +474,16 @@ public class Campaign : MonoBehaviour
         return o != null && o.kind == ObjKind.Do && o.act == act;
     }
 
+    // How many steps until this mission asks for `act`: 0 now, less than that done.
+    public const int Never = 99;
+    public static int StepsTo(string act)
+    {
+        if (Instance == null || !Instance.Active || Instance.Current == null) return Never;
+        var all = Instance.Current.objectives;
+        for (int i = 0; i < all.Length; i++) if (all[i].act == act) return i - Instance.stage;
+        return Never;
+    }
+
     // Any gun will bring down what this stage wants down.
     public static bool Breaching
     {
@@ -433,6 +508,9 @@ public class Campaign : MonoBehaviour
             case "BIKE":  return out_ && foot.Riding && near;
             case "JET":   return out_ && !foot.Riding && foot.Height > 9f;
             case "BOARD": return foot == null;
+            case "DOCK":  return Boarding.Decks != null && out_;
+            case "POWER": return Boarding.Decks != null && Boarding.Powered;
+            case "CRAFT": return deed || Crafting.MadeAny; // an old hand has nothing to prove
             default:      return deed;
         }
     }
@@ -442,19 +520,25 @@ public class Campaign : MonoBehaviour
         bool touch = TouchControls.Enabled;
         switch (act)
         {
-            case "MAP":    return touch ? "Tap MAP" : "M  —  open the map";
+            case "MAP":    return touch ? "Tap MAP" : Keys.Prompt(Key.Map, "open the map");
             case "GATE":   return "Fly into the ring, pick a world";
-            case "OUT":    return touch ? "Fly low, tap LAND" : "Fly low, then L to land";
-            case "WALK":   return touch ? "Land, then walk to the mark" : "L to land, then walk to the mark";
-            case "BIKE":   return touch ? "On foot: tap SPEEDER, ride there" : "On foot: F for the speeder";
-            case "JET":    return touch ? "On foot: hold JET" : "On foot: hold Space to fly";
-            case "BOARD":  return touch ? "CALL SHIP, then BOARD" : "R calls the ship, E boards";
-            case "TALK":   return touch ? "Land, walk up, tap TALK" : "Land, walk up to someone, E";
+            case "OUT":    return touch ? "Fly low, tap LAND" : "Fly low, then " + Keys.Name(Key.Land) + " to land";
+            case "WALK":   return touch ? "Land, then walk to the mark" : Keys.Name(Key.Land) + " to land, then walk to the mark";
+            case "BIKE":   return touch ? "On foot: tap SPEEDER, ride there" : "On foot: " + Keys.Name(Key.Bike) + " for the speeder";
+            case "JET":    return touch ? "On foot: hold JET" : "On foot: hold " + Keys.Name(Key.Jump) + " to fly";
+            case "BOARD":  return touch ? "CALL SHIP, then BOARD" : Keys.Name(Key.Call) + " calls the ship, " + Keys.Name(Key.Use) + " boards";
+            case "TALK":   return touch ? "Land, walk up, tap TALK" : "Land, walk up to someone, " + Keys.Name(Key.Use);
             case "GARAGE": return touch ? "Land, walk to the garage door" : "Walk to the garage door, press 1";
-            case "ROB":    return touch ? "Walk to the bank, tap ROB" : "Walk to the bank, E, then get away";
+            case "ROB":    return touch ? "Walk to the bank, tap ROB" : "Walk to the bank, " + Keys.Name(Key.Use) + ", then get away";
             case "CUT":    return "Shoot a pylon until it falls";
-            case "FLARE":  return touch ? "Tap FLR" : "B  —  drop flares";
+            case "FLARE":  return touch ? "Tap FLR" : Keys.Prompt(Key.Flares, "drop flares");
+            case "GEAR":   return "Laser, web, tether or pulse: fit one, use it";
             case "DIG":    return "Shoot the open ground";
+            case "LANDING": return touch ? "Tap LEGS: up, then down again" : Keys.Name(Key.Landing) + " folds it, " + Keys.Name(Key.Landing) + " again brings it down";
+            case "CRAFT":  return touch ? "On the pad: REFIT, then the bench" : "On the pad: " + Keys.Name(Key.Use) + ", then the bench";
+            case "DOCK":
+            case "POWER":
+            case "BRIDGE": return Boarding.How(act, touch);
             default:       return "";
         }
     }
@@ -471,10 +555,24 @@ public class Campaign : MonoBehaviour
         {
             if (o.rig.Length == 0 || o.zone != gm.ZoneName) continue;
             StoryRig r;
-            if (!rigs.TryGetValue(o.rig, out r) || r == null)
+            if ((!rigs.TryGetValue(o.rig, out r) || r == null) && Razed(o.rig)) continue; // you brought it down before
+            if (r == null)
                 rigs[o.rig] = r = StoryRig.Raise(o.rig, RigParts(o.rig), gm.Surface, o.offset);
             r.Walls.Shut = now == null || now.kind != ObjKind.Raze || now.rig != o.rig;
         }
+    }
+
+    // Broken in an earlier step, and nothing still to come needs it standing.
+    bool Razed(string rig)
+    {
+        bool down = false;
+        for (int i = 0; i < Current.objectives.Length; i++)
+            if (Current.objectives[i].rig == rig)
+            {
+                if (i >= stage) return false;
+                down |= Current.objectives[i].kind == ObjKind.Raze;
+            }
+        return down;
     }
 
     int RigParts(string rig)
@@ -527,6 +625,7 @@ public class Campaign : MonoBehaviour
         if (o == null) { CompleteMission(); return; }
 
         TickRigs(gm);
+        TickCapital(gm);
         Vector3 me = gm.Focus.position;
         Vector3 marker;
         bool near = false, marked = TryMarker(o, out marker);
@@ -541,7 +640,7 @@ public class Campaign : MonoBehaviour
         {
             bool here = InStageZone(o);
             if (here) doT += Time.deltaTime;
-            bool skip = doT > SkipAfter && (skipAsked || Input.GetKeyDown(KeyCode.Backspace));
+            bool skip = doT > SkipAfter && (skipAsked || Keys.Fixed(KeyCode.Backspace, Keys.Always));
             skipAsked = false;
             if (skip || (here || deed || o.act == "GATE") && !gm.InTransit && Doing(gm, o, near)) NextStage();
             return;
@@ -617,7 +716,7 @@ public class Campaign : MonoBehaviour
         return gm != null && gm.ZoneName == o.zone;
     }
 
-    // Down and slow: on the carrier pad in space, or on the dirt inside a world.
+    // Down and slow: on the carrier pad (or alongside) in space, or on the dirt inside a world.
     bool IsLanded(GameManager gm)
     {
         var ship = gm.PlayerShip;
@@ -629,6 +728,7 @@ public class Campaign : MonoBehaviour
                  - gm.Surface.HeightAt(ship.transform.position) < 22f && speed < 12f;
 
         if (Carrier.Instance == null) return false;
+        if (ship.Big) return Carrier.Instance.CanRefit(ship); // too big for the pad: alongside, where it refits
         Vector3 d = ship.transform.position - Carrier.Instance.PadCenter;
         return d.magnitude < 30f && speed < 8f;
     }
@@ -684,16 +784,25 @@ public class Campaign : MonoBehaviour
 
     void NextStage()
     {
+        if (pendingChoice != null && Stage != null && pendingChoice == Stage.choice) return; // what comes next may hang on it
         stage++;
+        while (Stage != null && !Applies(Stage))
+        {
+            var c = Stage.choice; // never asked, so never answered
+            if (c != null) { ClearFlag(c.yesFlag); ClearFlag(c.noFlag); }
+            stage++;
+        }
         stageTimer = doT = 0f;
         deed = skipAsked = false;
         killCount = mineCount = 0;
         ClearMissionShips();
 
         if (Stage == null) { CompleteMission(); return; }
+        SaveCheckpoint();
         SFX.Ui(SFX.Id.Confirm, 0.6f);
         StartStage();
         var o = Stage;
+        if (o != null && o.act == "CRAFT" && !Crafting.MadeAny) Crafting.Lend(StoryData.FirstPlate);
         if (o != null && o.lines != null) Say(o.lines);
         if (o != null && o.choice != null) QueueChoice(o.choice, null);
     }
@@ -723,7 +832,12 @@ public class Campaign : MonoBehaviour
         complete = true;
         completeT = 6f;
         if (Current.outro != null) Say(Current.outro);
-        if (Current.endChoice != null) QueueChoice(Current.endChoice, null);
+        if (Current.endChoice != null)
+        {
+            // Walking out before answering is silence too, and silence is no.
+            if (!HasFlag(Current.endChoice.yesFlag)) SetFlag(Current.endChoice.noFlag);
+            QueueChoice(Current.endChoice, null);
+        }
 
         var gm = GameManager.Instance;
         // Mission pay: XP and credits by design length, once per clear.
@@ -737,9 +851,10 @@ public class Campaign : MonoBehaviour
             gm.ClearPopulationOverride();
             if (lvl > 0) gm.OnLevelUp(lvl);
         }
-        SFX.Ui(SFX.Id.Warp, 0.8f, 1.2f);
+        SFX.Ui(SFX.Id.Fanfare, 0.9f);
         Progression.Flush();
         if (IsContract) { Contracts.Replace(Current, Progression.Level); return; }
+        ClearCheckpoint(Current);
         SaveProgress(MissionIndex + 1, Current.unlockMk3);
         if (Current.unlockMk3) MaxTier = 3;
     }
@@ -776,7 +891,11 @@ public class Campaign : MonoBehaviour
         }
         stageTimer = 0f;
         SpawnNpcs(); // the cast of this zone, placed fresh
-        SpawnBoss(); // and the stage's capital hull, if this is its zone
+        // The stage's capital hull, if this is its zone. Never carried over from
+        // the last one: it followed pilots to other worlds, out of everyone's reach.
+        if (bossShip != null) Destroy(bossShip.gameObject);
+        bossShip = null;
+        SpawnBoss();
     }
 
     // ── Event hooks from GameManager ─────────────────────────────────────────
@@ -792,14 +911,38 @@ public class Campaign : MonoBehaviour
         if (++missionKills == 5) OnEvent("KILLS");
     }
 
+    // A ship of the line this mission meets in the zone we are in stands there
+    // from the start, trading broadsides, and can be hurt once her step comes.
+    void TickCapital(GameManager gm)
+    {
+        if (gm.InTransit) return;
+        for (int i = stage; i < Current.objectives.Length; i++)
+        {
+            var o = Current.objectives[i];
+            if (o.capital < 0 || o.zone != gm.ZoneName) continue;
+            if (!FleetBattle.Staged(o.boss))
+            {
+                Vector3 at;
+                if (gm.Surface != null) at = FleetBattle.Hover(gm.Surface, o.offset, o.capital, o.heading);
+                else if (ResolveAnchor(o.anchor, out at)) at += o.offset;
+                else return;
+                FleetBattle.Stage(gm, o.boss, o.capital, o.consort, o.consortSize, at, o.heading);
+            }
+            FleetBattle.Enemy.Shut = i != stage;
+            return;
+        }
+    }
+
+    public void CapitalDown() { if (Active && !complete && Stage != null && Stage.boss.Length > 0) killCount = 1; }
+
     // Spawn the stage's capital hull once we are in its zone: near the
     // marker if the stage has one, else out ahead of the player.
     void SpawnBoss(bool announce = true)
     {
         var gm = GameManager.Instance;
         var o = Stage;
-        if (gm == null || gm.PlayerShip == null || o == null || o.boss.Length == 0) return;
-        if (bossShip != null || !InStageZone(o)) return;
+        if (gm == null || gm.PlayerShip == null || o == null || o.boss.Length == 0 || o.capital >= 0) return;
+        if (bossShip != null || !InStageZone(o) || StepsTo("DOCK") != Never) return; // one we mean to board is Boarding's
         int mk = IsContract ? gm.NpcTier() : EnemyTier;
         var bp = NpcData.BossBlueprint(o.boss, mk);
         var me = gm.PlayerShip.transform;
@@ -828,6 +971,11 @@ public class Campaign : MonoBehaviour
         SpawnBoss(false);
     }
     public void OnAsteroidMined() { if (Active && !complete) mineCount++; }
+
+    // How far along, for friends helping with a contract (Teamwork).
+    public bool Finished => complete;
+    public int Step => stage;
+    public int Tally { get { var o = Stage; return o == null ? 0 : o.kind == ObjKind.Kill ? killCount : o.kind == ObjKind.Mine ? mineCount : o.time > 0f ? (int)stageTimer : 0; } }
 
     // Something the player just did that the cast might react to:
     // "STRANDED", "BLOCKLOST", "ENTER:<world>", "EXIT", "KILLS", "STILL".
@@ -875,6 +1023,8 @@ public class Campaign : MonoBehaviour
     }
 
     void Say(string line) { Say(new[] { line }); }
+    public void Hear(string line) { Say(line); }
+    public bool Talking(string who) => string.CompareOrdinal(commsLine, 0, who, 0, who.Length) == 0;
 
     // ── Hailing ──────────────────────────────────────────────────────────────
 
@@ -910,7 +1060,7 @@ public class Campaign : MonoBehaviour
             if (hailWing != null) CallsignFor(hailWing); // assigned here, not from OnGUI
         }
 
-        bool key = !TouchControls.Enabled && Input.GetKeyDown(KeyCode.Tab) && !gm.ShipInputSuspended;
+        bool key = !TouchControls.Enabled && Keys.Down(Key.Hail) && !gm.ShipInputSuspended && !gm.Paused;
         if ((key || hailRequested) && hailCooldown <= 0f && comms.Count == 0 && !ChoicePending)
         {
             hailCooldown = 1.5f;
@@ -920,12 +1070,13 @@ public class Campaign : MonoBehaviour
         hailRequested = false;
     }
 
-    public void RequestHail() { hailRequested = true; }
 
     // First unheard topic in range for this character; after that, a quip.
     void Hail(string who)
     {
         SFX.Ui(SFX.Id.Click, 0.5f, 1.2f);
+        var sunside = Parasol.Talk(who); // not of the story: they talk whenever you are there
+        if (sunside != null) { Say(sunside); return; }
         int mission = Active ? MissionIndex : -1;
         for (int i = 0; i < NpcData.Topics.Length; i++)
         {
@@ -963,15 +1114,8 @@ public class Campaign : MonoBehaviour
     string CallsignFor(NPCController wing)
     {
         if (wing.Callsign.Length > 0) return wing.Callsign;
-        string cs;
-        if (!callsigns.TryGetValue(wing, out cs))
-        {
-            string prefix = !Active ? "WING" : MissionIndex < 7 ? "GUILD" : MissionIndex < 28 ? "ARDENT" : "CHORUS";
-            cs = prefix + " " + NumberWord(++callsignN);
-            callsigns[wing] = cs;
-            wing.Callsign = cs;
-        }
-        return cs;
+        string prefix = !Active ? "WING" : MissionIndex < 7 ? "GUILD" : MissionIndex < 28 && StoryData.ConcordShare(Current, Stage) == 0f ? "ARDENT" : "CHORUS";
+        return wing.Callsign = prefix + " " + NumberWord(++callsignN);
     }
 
     static string NumberWord(int n)
@@ -984,7 +1128,8 @@ public class Campaign : MonoBehaviour
 
     void QueueChoice(Choice c, System.Action<bool> cb)
     {
-        if (c == null || pendingChoice != null) return;
+        // The story's question comes before a wingman's: only orders carry a callback.
+        if (c == null || pendingChoice != null && onAnswer == null) return;
         pendingChoice = c;
         onAnswer = cb;
         choiceShown = false;
@@ -999,7 +1144,6 @@ public class Campaign : MonoBehaviour
         answerRequested = 0;
     }
 
-    public void RequestAnswer(bool yes) { answerRequested = yes ? 1 : 2; }
 
     void TickChoice()
     {
@@ -1018,9 +1162,9 @@ public class Campaign : MonoBehaviour
         }
 
         choiceT -= Time.deltaTime;
-        bool keys = !TouchControls.Enabled;
-        if (answerRequested == 1 || (keys && Input.GetKeyDown(KeyCode.Y))) Answer(true);
-        else if (answerRequested == 2 || (keys && Input.GetKeyDown(KeyCode.N))) Answer(false);
+        bool keys = !TouchControls.Enabled && !GameManager.Instance.Paused;
+        if (answerRequested == 1 || (keys && Keys.Down(Key.Yes))) Answer(true);
+        else if (answerRequested == 2 || (keys && Keys.Down(Key.No))) Answer(false);
         else if (choiceT <= 0f) Answer(false); // Wrench never speaks; silence is N
         answerRequested = 0;
     }
@@ -1118,7 +1262,7 @@ public class Campaign : MonoBehaviour
         commsLine = comms.Dequeue();
         // Long lines stay up longer; roughly a comfortable reading pace.
         commsT = 2.6f + Body(commsLine).Length * 0.035f;
-        SFX.Ui(SFX.Id.Click, 0.3f, 1.4f);
+        SFX.Ui(SFX.Id.Radio, 0.6f);
     }
 
     static string Speaker(string line)
@@ -1146,6 +1290,8 @@ public class Campaign : MonoBehaviour
             case "IRETH": return new Color(1f, 0.7f, 0.8f);
             case "KAST":  return new Color(1f, 0.45f, 0.35f);
             case "GRINDSTONE": return new Color(0.8f, 0.75f, 0.6f);
+            case "KEEPER OKE":
+            case "WICK":  return Parasol.Tint;
             default:      return new Color(0.45f, 0.95f, 1f); // wingman callsigns
         }
     }
@@ -1160,10 +1306,15 @@ public class Campaign : MonoBehaviour
         var gm = GameManager.Instance;
         if (gm == null || o == null) return false;
 
+        // Meant for a world we are not on (shot down, or picking up where we left off): the way there.
+        if (o.zone != "SPACE" && o.zone != gm.ZoneName) return gm.Surface == null && ResolveAnchor(o.zone, out pos);
+
         bool needsMarker = o.kind == ObjKind.Goto || o.kind == ObjKind.Scan ||
                            o.kind == ObjKind.Defend || o.kind == ObjKind.Retrieve ||
                            o.kind == ObjKind.Escort || o.kind == ObjKind.Raze;
         if (!needsMarker && o.anchor.Length == 0) return false;
+
+        if (o.capital >= 0 && FleetBattle.Staged(o.boss)) { pos = FleetBattle.Enemy.transform.position; return true; }
 
         // Inside a world, every marker hangs off the surface centre, lifted onto
         // the terrain, at whichever copy of the loop is nearest the player.
@@ -1217,6 +1368,7 @@ public class Campaign : MonoBehaviour
             pos = g.transform.position;
             return true;
         }
+        if (name == "ARDENT") return Boarding.Marker(gm.Focus != null ? gm.Focus.position : Vector3.zero, out pos);
         if (name == "CARRIER")
         {
             if (Carrier.Instance == null) return false;
@@ -1233,6 +1385,7 @@ public class Campaign : MonoBehaviour
 
     void RefreshHudText(GameManager gm)
     {
+        Boarding.Words();
         hudCode = Current.code + "   " + Current.title;
         var o = Stage;
         hudProgress = o != null ? StageProgress(o) : "";
@@ -1240,7 +1393,7 @@ public class Campaign : MonoBehaviour
         if (o != null && gm.PlayerShip != null && TryMarker(o, out marker))
         {
             float range = (marker - gm.Focus.position).magnitude;
-            hudRange = gm.DistanceText(range);
+            hudRange = Boarding.Decks != null ? Units.Distance(range, false) : gm.DistanceText(range);
         }
         else hudRange = "";
     }
@@ -1372,8 +1525,8 @@ public class Campaign : MonoBehaviour
             med.alignment = TextAnchor.MiddleCenter;
             med.normal.textColor = Color.white;
 
-            string y = (TouchControls.Enabled ? "" : "Y  —  ") + c.yes;
-            string n = (TouchControls.Enabled ? "" : "N  —  ") + c.no;
+            string y = Keys.Prompt(Key.Yes, c.yes);
+            string n = Keys.Prompt(Key.No, c.no);
             if (GUI.Button(new Rect(sw * 0.5f - 366f, sh - 198f, 356f, 40f), y)) answerRequested = 1;
             if (GUI.Button(new Rect(sw * 0.5f + 10f, sh - 198f, 356f, 40f), n)) answerRequested = 2;
 
@@ -1386,31 +1539,39 @@ public class Campaign : MonoBehaviour
 
         string target = HailLabel;
         if (target.Length == 0 || commsLine.Length > 0) return;
-        string label = (TouchControls.Enabled ? "HAIL  " : "TAB  —  HAIL  ") + target;
-        if (GUI.Button(new Rect(sw * 0.5f - 170f, sh - 180f, 340f, 36f), label)) hailRequested = true;
+        string label = Keys.Prompt(Key.Hail, "HAIL  " + target);
+        if (GUI.Button(new Rect(TouchControls.Beside(sw, 340f), sh - 180f, 340f, 36f), label)) hailRequested = true;
     }
 
     string StageProgress(Objective o)
     {
+        if (!InStageZone(o)) return o.zone == "SPACE" ? "Climb out to open space" : "Travel to " + o.zone;
         switch (o.kind)
         {
             case ObjKind.Kill:
+                if (o.capital >= 0) return FleetBattle.Goal;
                 return o.boss.Length > 0
-                    ? (bossShip != null ? "Hull  " + Mathf.RoundToInt(Boss01 * 100f) + "%" : "Closing")
+                    ? Boarding.Fighting ? Boarding.Goal : (bossShip != null ? "Hull  " + Mathf.RoundToInt(Boss01 * 100f) + "%" : "Closing")
                     : "Destroyed  " + killCount + " / " + EffCount(o);
-            case ObjKind.Do:       return InStageZone(o) ? How(o.act) : "Travel to " + o.zone;
+            case ObjKind.Do:       return How(o.act);
             case ObjKind.Raze:
                 var rig = RigOf(o);
-                return rig == null ? "Travel to " + o.zone : "Down  " + Mathf.Min(rig.Down, EffCount(o)) + " / " + EffCount(o);
+                return rig == null ? "" : "Down  " + Mathf.Min(rig.Down, EffCount(o)) + " / " + EffCount(o);
             case ObjKind.Mine:     return "Broken  " + mineCount + " / " + EffCount(o);
             case ObjKind.Survive:  return "Hold  " + Mathf.Max(0f, o.time - stageTimer).ToString("0") + "s";
             case ObjKind.Defend:   return "On station  " + stageTimer.ToString("0") + " / " + o.time.ToString("0") + "s";
             case ObjKind.Scan:
             case ObjKind.Retrieve: return "Reading  " + Mathf.RoundToInt(Mathf.Clamp01(stageTimer / Mathf.Max(1f, o.time)) * 100f) + "%";
-            case ObjKind.Land:     return "Under 20 km/h on the pad";
+            case ObjKind.Land:     return LandHow();
             case ObjKind.Escort:   return missionShips.Count > 0 ? "Keep her alive" : "Forming up";
-            default:               return InStageZone(o) ? "" : "Travel to " + o.zone;
+            default:               return "";
         }
+    }
+
+    static string LandHow()
+    {
+        var gm = GameManager.Instance;
+        return gm.Surface != null ? "Low, under 40 km/h" : gm.PlayerShip != null && gm.PlayerShip.Big ? "Under 20 km/h alongside the carrier" : "Under 20 km/h on the pad";
     }
 
     // Where the radar should show the objective (GameManager.DrawRadar).

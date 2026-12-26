@@ -57,6 +57,7 @@ public static class Progression
 
     public static void Flush()
     {
+        Crafting.Flush(); // what they carry is worth keeping at the same moments
         if (!dirty) return;
         dirty = false;
         PlayerPrefs.Save();
@@ -166,6 +167,33 @@ public static class Progression
         return true;
     }
 
+    // ── The core ─────────────────────────────────────────────────────────────
+    // The one block every ship has. A better one is fitted to whatever the pilot
+    // flies, so ship codes never carry it. It hurries the basic shield back, and
+    // an anchored ship throws a dome round itself that stops fire from outside.
+    public const int MaxCore = 3;
+    static readonly int[] coreCost = { 400, 1100 }, coreLevel = { 1, 4, 9 }, domeHits = { 0, 6, 12 };
+    static readonly float[] domeRadius = { 0f, 16f, 28f }, corePace = { 1f, 1.4f, 2f };
+    static readonly string[] coreFlag = { "", "CORE:2", "CORE:3" };
+
+    public static int CoreMark => Campaign.HasFlag(coreFlag[2]) ? 3 : Campaign.HasFlag(coreFlag[1]) ? 2 : 1;
+
+    static int Row(int mark) => Mathf.Clamp(mark, 1, MaxCore) - 1;
+    public static int CoreCost(int mark) => mark >= MaxCore ? 0 : coreCost[Row(mark)];           // to the next one
+    public static int CoreLevel(int mark) => coreLevel[Row(mark)];                              // that puts it on sale
+    public static int DomeHits(int mark) => domeHits[Row(mark)];
+    public static float DomeRadius(int mark) => domeRadius[Row(mark)];
+    public static float CorePace(int mark) => corePace[Row(mark)];                              // the basic shield's recovery
+
+    public static bool UpgradeCore()
+    {
+        int now = CoreMark;
+        if (now >= MaxCore || Level < CoreLevel(now + 1) || !TrySpend(CoreCost(now))) return false;
+        Campaign.SetFlag(coreFlag[now]);
+        Flush();
+        return true;
+    }
+
     // ── The catalogue ────────────────────────────────────────────────────────
 
     // Level at which (type, mk) goes on sale. Mk I basics at level 1.
@@ -182,6 +210,15 @@ public static class Progression
             case BlockType.Shield:   return mk >= 3 ? 12 : mk == 2 ? 9 : 5;
             case BlockType.Reactor:  return mk >= 3 ? 12 : mk == 2 ? 9 : 5;
             case BlockType.Missile:  return mk >= 3 ? 10 : mk == 2 ? 7 : 3;
+            case BlockType.Web:      return mk >= 3 ? 10 : mk == 2 ? 6 : 2;
+            case BlockType.Tether:   return mk >= 3 ? 10 : mk == 2 ? 7 : 3;
+            case BlockType.Laser:    return mk >= 3 ? 11 : mk == 2 ? 8 : 4;
+            case BlockType.Pulse:    return mk >= 3 ? 12 : mk == 2 ? 9 : 5;
+            case BlockType.Heat:     return mk >= 3 ? 12 : mk == 2 ? 9 : 6;
+            case BlockType.Turret:   return mk >= 3 ? 11 : mk == 2 ? 8 : 5;
+            case BlockType.Hangar:   return mk >= 3 ? 12 : mk == 2 ? 9 : 6;
+            case BlockType.Drive:    return mk >= 3 ? 10 : mk == 2 ? 7 : 5;
+            case BlockType.Landing:  return mk >= 3 ? 7 : mk == 2 ? 3 : 1;
             default:                 return 1;
         }
     }
@@ -200,11 +237,20 @@ public static class Progression
             case BlockType.Shield:   return mk >= 3 ? 600 : mk == 2 ? 380 : 200;
             case BlockType.Reactor:  return mk >= 3 ? 520 : mk == 2 ? 320 : 160;
             case BlockType.Missile:  return mk >= 3 ? 450 : mk == 2 ? 260 : 120;
+            case BlockType.Web:
+            case BlockType.Tether:   return mk >= 3 ? 400 : mk == 2 ? 220 : 90;
+            case BlockType.Laser:    return mk >= 3 ? 520 : mk == 2 ? 300 : 140;
+            case BlockType.Pulse:    return mk >= 3 ? 480 : mk == 2 ? 280 : 120;
+            case BlockType.Heat:     return mk >= 3 ? 560 : mk == 2 ? 360 : 180;
+            case BlockType.Turret:   return mk >= 3 ? 540 : mk == 2 ? 320 : 160;
+            case BlockType.Hangar:   return mk >= 3 ? 1200 : mk == 2 ? 750 : 400;
+            case BlockType.Drive:    return mk >= 3 ? 850 : mk == 2 ? 480 : 220;
+            case BlockType.Landing:  return 0; // every mark: nobody may launch without it, so nobody pays for it
             default:                 return 0;
         }
     }
 
-    public static int CostOf(BlockDef d) => CostOf(d.type, d.mk);
+    public static int CostOf(BlockDef d) => d.type == BlockType.Hull && d.mat > 0 ? Mats.Of(d.mat).cost : CostOf(d.type, d.mk);
 
     // Both gates: the profile's level and the campaign's plot tier.
     public static bool Unlocked(BlockType t, int mk) =>
@@ -253,12 +299,13 @@ public static class Progression
         foreach (var kv in bp.Blocks)
         {
             if (kv.Value.type == BlockType.Core) continue;
-            if (Unlocked(kv.Value.type, kv.Value.mk)) continue;
+            bool known = Crafting.Known(kv.Value.mat);
+            if (known && Unlocked(kv.Value.type, kv.Value.mk)) continue;
             int best = BestMk(kv.Value.type);
             if (best == 0) drops.Add(kv.Key);
-            else fixes.Add(new KeyValuePair<Vector3Int, BlockDef>(kv.Key, new BlockDef(kv.Value.type, best)));
+            else fixes.Add(new KeyValuePair<Vector3Int, BlockDef>(kv.Key, new BlockDef(kv.Value.type, Mathf.Min(best, kv.Value.mk), known ? kv.Value.mat : 0, kv.Value.shape, kv.Value.turn)));
         }
-        foreach (var f in fixes) bp.Blocks[f.Key] = f.Value;
+        foreach (var f in fixes) bp.Put(f.Key, f.Value);
         int n = fixes.Count;
         foreach (var d in drops) n += bp.Remove(d).Count; // the drop plus any orphans
         return n;

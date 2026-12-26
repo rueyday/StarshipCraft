@@ -109,7 +109,7 @@ public class KitMesh
 
     // round: per-axis weights that turn "away from the middle" into a smooth
     // normal (1,0,1 for a cylinder wall, 1,1,1 for a dome); zero = flat face.
-    void Quad(Vector3 a, Vector3 b, Vector3 d, Vector3 e, Vector3 middle, Color col, Vector3 round)
+    public void Quad(Vector3 a, Vector3 b, Vector3 d, Vector3 e, Vector3 middle, Color col, Vector3 round)
     {
         Vector3 face = Vector3.Cross(d - a, e - b);
         if (Vector3.Dot(face, (a + b + d + e) * 0.25f - middle) < 0f)
@@ -281,7 +281,8 @@ public class KitMesh
         }
     }
 
-    void Pane(Vector3 at, Vector3 x, Vector3 y, Vector3 outw, Color col)
+    // One flat sheet, half extents x and y, seen from the `outw` side only.
+    public void Pane(Vector3 at, Vector3 x, Vector3 y, Vector3 outw, Color col)
         => Quad(at - x - y, at - x + y, at + x + y, at + x - y, at - outw, col, Vector3.zero);
 
     // ── Rounded shapes: smooth skins stretched over a stack of oval rings ────

@@ -149,7 +149,7 @@ public class Site : MonoBehaviour
 
     public Breakage Walls { get; private set; }
     readonly HashSet<int> fallen = new HashSet<int>();
-    public void Fell(int part, Vector3 way) { if (part < 0) return; if (Raised && part < Walls.Count) Walls.Topple(part, way); else fallen.Add(part); }
+    public void Fell(int part, Vector3 way) { if (part < 0) return; if (Raised && part < Walls.Count && !Crew.Replaying) Walls.Topple(part, way); else fallen.Add(part); }
     // Blades, dishes and wheels, and the part of the place that holds them up.
     readonly List<KeyValuePair<Transform, int>> riders = new List<KeyValuePair<Transform, int>>();
 

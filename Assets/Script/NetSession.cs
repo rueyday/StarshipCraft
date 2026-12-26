@@ -28,6 +28,14 @@ using System.Text;
 //   B|id|zone|npcId                      flares
 //   X|id|zone|what|part|way              something came down
 //   G|id|zone|p|way|grade                a shot into the ground
+//   E|id|zone|kind|from|to|mk           ship gear going off
+//   DG|id|N<npcId>|shove|web             "my gear caught her", to whoever runs her
+//   WB|id|...                            the fleet battle, from its runner (BattleNews)
+//   WH|id|P<runner>|battle|part,worth;.. "I hit her here", to its runner
+//   CT|id|...   JB|id|...                a contract, a job (ContractNews, JobNews)
+//   JH|id|P<taker>|what|n                a hand with it, to whoever took it
+// Changing any of this? Change PREFIX in net.js too, so that a page somebody
+// loaded last week can't half-join a game that speaks differently.
 // Damage is in the TARGET's own coordinates and dealt by whoever owns it, so a
 // hit lands on the right block whatever the lag. Places are the zone's own
 // (Crew.Out/In): every browser keeps its worlds somewhere different.
@@ -55,6 +63,7 @@ public class NetSession
     public const int MaxPlayers = 4;
     public const int NpcSpan = 100000;
     const int LongestShip = 24000; // characters; nobody's design comes close
+    const int Longest = LongestShip + 100, LongestZone = 24; // of anything said, and of a world's name
 
     public class Remote
     {
@@ -99,7 +108,6 @@ public class NetSession
 
     public NetSession(INetTransport t) { transport = t; }
 
-    public int PeerCount => peers.Count;
 
     // ── Lifecycle ────────────────────────────────────────────────────────────
 
@@ -235,36 +243,31 @@ public class NetSession
     public static bool ParseState(string[] f, int i, Remote r)
     {
         if (f.Length < i + 3) return false;
-        string[] pp = f[i].Split(',');
-        string[] rr = f[i + 1].Split(',');
-        string[] vv = f[i + 2].Split(',');
-        if (pp.Length != 3 || rr.Length != 4 || vv.Length != 3) return false;
-        float.TryParse(pp[0], NumberStyles.Float, Inv, out r.px);
-        float.TryParse(pp[1], NumberStyles.Float, Inv, out r.py);
-        float.TryParse(pp[2], NumberStyles.Float, Inv, out r.pz);
-        float.TryParse(rr[0], NumberStyles.Float, Inv, out r.rx);
-        float.TryParse(rr[1], NumberStyles.Float, Inv, out r.ry);
-        float.TryParse(rr[2], NumberStyles.Float, Inv, out r.rz);
-        float.TryParse(rr[3], NumberStyles.Float, Inv, out r.rw);
-        float.TryParse(vv[0], NumberStyles.Float, Inv, out r.vx);
-        float.TryParse(vv[1], NumberStyles.Float, Inv, out r.vy);
-        float.TryParse(vv[2], NumberStyles.Float, Inv, out r.vz);
-        // Nothing a hostile or broken sender says may reach a transform as nonsense.
-        if (!(Math.Abs(r.px) < 1e6f && Math.Abs(r.py) < 1e6f && Math.Abs(r.pz) < 1e6f && Math.Abs(r.vx) < 5e3f && Math.Abs(r.vy) < 5e3f && Math.Abs(r.vz) < 5e3f)) { r.px = r.py = r.pz = r.vx = r.vy = r.vz = 0f; return false; }
-        float n = r.rx * r.rx + r.ry * r.ry + r.rz * r.rz + r.rw * r.rw;
-        if (!(n > 0.5f && n < 2f)) { r.rx = r.ry = r.rz = 0f; r.rw = 1f; }
+        string[] turn = f[i + 1].Split(',');
+        float x, y, z, vx, vy, vz, a, b, c, d;
+        // Nothing a hostile or broken sender says may reach a transform as nonsense,
+        // so `r` keeps what it had until all of this is known to be sound.
+        if (!ParseVec(f[i], out x, out y, out z) || !Within(1e6f, x, y, z) || !ParseVec(f[i + 2], out vx, out vy, out vz) || !Within(5e3f, vx, vy, vz) || turn.Length != 4 ||
+            !Number(turn[0], out a) || !Number(turn[1], out b) || !Number(turn[2], out c) || !Number(turn[3], out d)) return false;
+        r.px = x; r.py = y; r.pz = z;
+        r.vx = vx; r.vy = vy; r.vz = vz;
+        float n = a * a + b * b + c * c + d * d;
+        bool level = !(n > 0.5f && n < 2f);
+        r.rx = level ? 0f : a; r.ry = level ? 0f : b; r.rz = level ? 0f : c; r.rw = level ? 1f : d;
         r.hasState = true;
         return true;
     }
+
+    static bool Within(float most, float x, float y, float z) => Math.Abs(x) < most && Math.Abs(y) < most && Math.Abs(z) < most;
 
     public static bool ParseVec(string s, out float x, out float y, out float z)
     {
         x = y = z = 0f;
         string[] v = s.Split(',');
         return v.Length == 3 &&
-               float.TryParse(v[0], NumberStyles.Float, Inv, out x) &&
-               float.TryParse(v[1], NumberStyles.Float, Inv, out y) &&
-               float.TryParse(v[2], NumberStyles.Float, Inv, out z);
+               Number(v[0], out x) &&
+               Number(v[1], out y) &&
+               Number(v[2], out z);
     }
 
     public static string Vec(float x, float y, float z) =>
@@ -282,9 +285,10 @@ public class NetSession
             peers[key] = p;
             Remotes[p.id] = new Remote { id = p.id, lastRx = now };
             transport.Send(key, "W|" + p.id + "|" + localShipCode, true);
-            foreach (var kv in Remotes) // introduce the rest of the crew
-                if (kv.Key != p.id && kv.Value.shipCode.Length > 0)
+            foreach (var kv in Remotes) // everybody meets now, hull or none: places at the launch go by who is here
+                if (kv.Key != p.id)
                     transport.Send(key, "H|" + kv.Key + "|" + kv.Value.shipCode, true);
+            Broadcast("H|" + p.id + "|", p, true);
             Joined.Add(p.id);
             Status = peers.Count == 0 ? "Waiting for friends" : (peers.Count + 1) + " pilots in this game";
         }
@@ -316,13 +320,14 @@ public class NetSession
 
     void Handle(string msg, Peer from, double now)
     {
+        if (msg.Length > Longest) return;
         string[] f = msg.Split('|');
         if (f.Length < 2) return;
 
         if (f[0] == "W" && !IsHost && f.Length >= 3)
         {
             int id;
-            if (!int.TryParse(f[1], out id)) return;
+            if (LocalId >= 0 || !int.TryParse(f[1], out id) || id < 1 || id > int.MaxValue / NpcSpan - 1) return;
             LocalId = id;
             Touch(0, now).shipCode = Ship(f[2]);
             Status = "Connected as pilot " + (id + 1);
@@ -333,19 +338,23 @@ public class NetSession
 
         int senderId;
         if (!int.TryParse(f[1], out senderId)) return;
-        if (IsHost && senderId != from.id) return; // clients only speak for themselves
+        if (IsHost ? senderId != from.id : senderId == LocalId) return; // clients only speak for themselves
+        // Only a hull makes somebody known. The fast lane may run late, and a last
+        // "I am here" from a pilot who has already left would bring back their ghost.
+        Remote r;
+        bool known = Remotes.TryGetValue(senderId, out r);
 
         switch (f[0])
         {
             case "H":
-                if (f.Length < 3) return;
+                if (f.Length < 3 || !known && Remotes.Count >= MaxPlayers - 1) return;
                 Touch(senderId, now).shipCode = Ship(f[2]);
                 if (IsHost) Broadcast(msg, from, true);
                 break;
 
             case "S":
-                if (f.Length < 8) return;
-                var r = Touch(senderId, now);
+                if (f.Length < 8 || !known || f[3].Length > LongestZone) return;
+                r.lastRx = now;
                 int time, flags;
                 if (int.TryParse(f[2], out time) && int.TryParse(f[7], out flags) && time > r.time && ParseState(f, 4, r))
                 {
@@ -357,19 +366,23 @@ public class NetSession
                 break;
 
             case "Q":
-                if (f.Length < 7) return;
-                var w = Touch(senderId, now);
-                if (ParseVec(f[3], out w.wx, out w.wy, out w.wz) && Number(f[4], out w.yaw) && Number(f[5], out w.pace) && int.TryParse(f[6], out w.act))
+                if (f.Length < 7 || !known || f[2].Length > LongestZone) return;
+                r.lastRx = now;
+                float x, y, z, yaw, pace;
+                int act;
+                if (ParseVec(f[3], out x, out y, out z) && Within(1e6f, x, y, z) && Number(f[4], out yaw) && Number(f[5], out pace) && Within(1e3f, yaw, pace, 0f) && int.TryParse(f[6], out act))
                 {
-                    w.walkZone = f[2];
-                    w.lastWalk = now;
+                    r.wx = x; r.wy = y; r.wz = z;
+                    r.yaw = yaw; r.pace = pace; r.act = act;
+                    r.walkZone = f[2];
+                    r.lastWalk = now;
                 }
                 if (IsHost) Broadcast(msg, from, false);
                 break;
 
             case "L":
                 int who;
-                if (!IsHost && senderId == 0 && int.TryParse(f[2], out who)) Remotes.Remove(who);
+                if (!IsHost && senderId == 0 && f.Length > 2 && int.TryParse(f[2], out who)) Remotes.Remove(who);
                 break;
 
             case "NB": case "NX":
@@ -379,23 +392,23 @@ public class NetSession
                 if (IsHost) Broadcast(msg, from, true);
                 break;
 
-            case "NS": case "F": case "M": case "B": case "X": case "G":
+            case "NS": case "F": case "M": case "B": case "X": case "G": case "E": case "WB": case "CT": case "JB":
                 Inbox.Add(msg);
                 if (IsHost) Broadcast(msg, from, Reliable(msg));
                 break;
 
-            case "D":
+            case "D": case "DG": case "WH": case "JH":
                 Route(msg, from);
                 break;
         }
     }
 
     // Host-side routing for game messages (also used for the host's own
-    // outgoing ones). Damage goes to whoever owns the target; everything
+    // outgoing ones). Damage and help go to whoever owns the target; everything
     // else goes to everyone but the sender.
     void Route(string msg, Peer from)
     {
-        if (msg.StartsWith("D|"))
+        if (msg.StartsWith("D|") || msg.StartsWith("DG|") || msg.StartsWith("WH|") || msg.StartsWith("JH|"))
         {
             string[] f = msg.Split('|');
             if (f.Length < 5) return;
@@ -403,7 +416,8 @@ public class NetSession
             if (target.Length < 2) return;
             int owner;
             if (!int.TryParse(target.Substring(1), out owner)) return;
-            if (target[0] == 'N') owner /= NpcSpan;
+            if (target[0] == 'N') owner = owner > 0 ? owner / NpcSpan : -1;
+            else if (target[0] != 'P') return;
             if (owner == LocalId) { Inbox.Add(msg); return; }     // it was my ship
             foreach (var p in peers.Values)
                 if (p.id == owner) { transport.Send(p.key, msg, true); return; }
@@ -416,7 +430,13 @@ public class NetSession
 
     static string Ship(string code) => code.Length <= LongestShip ? code : "";
 
-    public static bool Number(string s, out float x) => float.TryParse(s, NumberStyles.Float, Inv, out x);
+    // Never NaN or infinity, whatever the sender says.
+    public static bool Number(string s, out float x)
+    {
+        if (float.TryParse(s, NumberStyles.Float, Inv, out x) && x - x == 0f) return true;
+        x = 0f;
+        return false;
+    }
 
     Remote Touch(int id, double now)
     {

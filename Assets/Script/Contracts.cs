@@ -26,8 +26,28 @@ public static class Contracts
     public static void Ensure(int level)
     {
         if (seed < 0) seed = PlayerPrefs.GetInt(KeySeed, 1);
-        while (Board.Count < Slots) Board.Add(Generate(seed++, level));
+        while (Board.Count < Slots) Board.Add(Roll(level));
         PlayerPrefs.SetInt(KeySeed, seed);
+    }
+
+    // A contract is made from two numbers, which is all a friend needs to see it too.
+    static readonly Dictionary<Mission, Vector2Int> made = new Dictionary<Mission, Vector2Int>();
+
+    static Mission Roll(int level)
+    {
+        var from = new Vector2Int(seed++, level);
+        var m = Generate(from.x, from.y);
+        made[m] = from;
+        return m;
+    }
+
+    public static bool MadeFrom(Mission m, out int seed, out int level)
+    {
+        Vector2Int from = Vector2Int.zero;
+        bool known = m != null && made.TryGetValue(m, out from);
+        seed = from.x;
+        level = from.y;
+        return known;
     }
 
     // A contract was finished (or abandoned): roll a fresh one into its slot.
@@ -35,7 +55,7 @@ public static class Contracts
     {
         int i = Board.IndexOf(m);
         if (i < 0) return;
-        Board[i] = Generate(seed++, level);
+        Board[i] = Roll(level);
         PlayerPrefs.SetInt(KeySeed, seed);
     }
 

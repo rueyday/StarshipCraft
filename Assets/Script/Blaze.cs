@@ -58,7 +58,13 @@ public static class Blaze
     static void Put(ParticleSystem ps, Vector3 at, Vector3 way, float size, float life, Color col)
         => ps.Emit(new ParticleSystem.EmitParams { position = at, velocity = way, startSize = size * (ps == embers ? 1f : 1.75f), startLifetime = life, startColor = col, rotation = Random.Range(0f, 360f) }, 1);
 
-    // shade: 0 soot, 1 pale dust.
+    // 0 soot, 1 pale dust, 2 snow.
+    static Color Tone(float shade, float vary, float a)
+    {
+        float k = (shade < 1f ? Mathf.Lerp(0.05f, 0.52f, shade) : Mathf.Lerp(0.52f, 0.98f, shade - 1f)) * Random.Range(1f - vary, 1f + vary), cold = Mathf.Clamp01(shade - 1f);
+        return new Color(k * (1f - 0.14f * cold), k * (0.96f - 0.01f * cold), k * (0.9f + 0.22f * cold), a);
+    }
+
     public static void Smoke(Vector3 at, int count, float size, float speed, float shade, float rise = 3f, float spread = 0.3f)
     {
         if (!Ready()) return;
@@ -66,9 +72,8 @@ public static class Blaze
         {
             Vector3 o = Random.insideUnitSphere;
             o.y = Mathf.Abs(o.y);
-            float k = Mathf.Lerp(0.05f, 0.52f, shade) * Random.Range(0.75f, 1.25f);
             Put(smoke, at + o * size * spread, o * speed + Vector3.up * rise * Random.Range(0.5f, 1.2f), size * Random.Range(0.6f, 1.3f),
-                Random.Range(2.6f, 6.4f), new Color(k, k * 0.96f, k * 0.9f, Random.Range(0.6f, 0.95f)));
+                Random.Range(2.6f, 6.4f), Tone(shade, 0.25f, Random.Range(0.6f, 0.95f)));
         }
     }
 
@@ -80,9 +85,8 @@ public static class Blaze
         for (int i = 0; i < n; i++)
         {
             Vector3 way = Quaternion.Euler(0f, (i + Random.value) * 360f / n, 0f) * Vector3.forward;
-            float k = Mathf.Lerp(0.05f, 0.52f, shade) * Random.Range(0.8f, 1.2f);
             Put(smoke, at + way * radius * Random.Range(0.5f, 0.9f) + Vector3.up * size * 0.25f, way * speed * Random.Range(1.2f, 3f) + Vector3.up * Random.Range(0.2f, 2f),
-                size * Random.Range(0.7f, 1.3f), Random.Range(2.5f, 5f), new Color(k, k * 0.96f, k * 0.9f, 0.85f));
+                size * Random.Range(0.7f, 1.3f), Random.Range(2.5f, 5f), Tone(shade, 0.2f, 0.85f));
         }
     }
 
@@ -220,7 +224,7 @@ public class Collapse : MonoBehaviour
             at += takes * 0.62f;
             y = top;
         }
-        if (n > 1) { if (Application.isPlaying) Destroy(whole); else DestroyImmediate(whole); }
+        if (n > 1) OwnMesh.Free(whole);
         c.end = at + 5f;
         c.blasts = rock ? 0 : Mathf.Clamp((int)(tall / 7f), 1, 12);
         c.Throw(mat, way);

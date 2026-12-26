@@ -25,9 +25,9 @@ public class GameManager : MonoBehaviour
     public Ship PlayerShip { get; private set; }
     public readonly List<Ship> Ships = new List<Ship>();
     readonly List<Asteroid> asteroids = new List<Asteroid>();
+    public List<Asteroid> Rocks => asteroids;
 
     ShipBlueprint blueprint;
-    ShipBuilder builder;
     Camera cam;
     Transform starfieldRoot;
 
@@ -39,11 +39,9 @@ public class GameManager : MonoBehaviour
     PlanetDef currentPlanet;
     Vector3 entryDir = Vector3.forward;
     Vector3 sunDir = Vector3.down;
-    Transform star;
-    const float StarDistance = 40000f;
 
     // Deep-space landmarks (asteroid fields, the wreck) for radar and map.
-    struct Poi { public string name; public Vector3 pos; }
+    struct Poi { public string name; public Vector3 pos; public float radius; }
     readonly List<Poi> pois = new List<Poi>();
 
     // A drifting cluster of destructible rocks round its landmark (DeepSpace).
@@ -69,7 +67,15 @@ public class GameManager : MonoBehaviour
 
         DeepSpace.Landmark(fieldName, root.transform);
 
-        pois.Add(new Poi { name = fieldName.ToUpper(), pos = center });
+        pois.Add(new Poi { name = fieldName.ToUpper(), pos = center, radius = radius });
+    }
+
+    // Which of Loot.Fields a rock belongs to; -1 out in the open.
+    public int FieldAt(Vector3 at)
+    {
+        foreach (var poi in pois)
+            if ((at - poi.pos).sqrMagnitude < poi.radius * poi.radius * Loot.FieldReach * Loot.FieldReach) return System.Array.IndexOf(Loot.Fields, poi.name);
+        return -1;
     }
 
     // Big fading title cards ("ENTERING KORRATH — CLOUD BANKS").
@@ -124,36 +130,39 @@ public class GameManager : MonoBehaviour
     // Salvage.Update: the player flew through a pod.
     public void OnSalvageCollected(Vector3 at)
     {
-        if (PlayerShip == null) return;
-        bool wasStranded = PlayerStranded;
-        if (PlayerShip.TryRepair(blueprint))
-        {
-            pickupText = "HULL REPAIRED  +1 BLOCK";
-            SFX.Ui(SFX.Id.Place, 0.8f, 1.1f);
-            if (wasStranded && !PlayerStranded)
-            {
-                Announce("ENGINE RESTORED — BACK IN THE FIGHT");
-                SFX.Ui(SFX.Id.Warp, 0.7f, 1.3f);
-            }
-        }
-        else
-        {
-            Progression.Refund(SalvageCredits);
-            pickupText = "SALVAGE  +" + SalvageCredits + " CR";
-            SFX.Ui(SFX.Id.Confirm, 0.5f, 1.4f);
-        }
+        if (PlayerShip == null || PatchHull()) return;
+        Progression.Refund(SalvageCredits);
+        pickupText = "SALVAGE  +" + SalvageCredits + " CR";
+        SFX.Ui(SFX.Id.Coin, 0.7f);
         pickupT = 1.6f;
+    }
+
+    // One lost block back on the player's hull, engines first. False when it is whole.
+    public bool PatchHull()
+    {
+        bool wasStranded = PlayerStranded;
+        if (PlayerShip == null || !PlayerShip.TryRepair(blueprint)) return false;
+        pickupText = "HULL REPAIRED  +1 BLOCK";
+        pickupT = 1.6f;
+        SFX.Ui(SFX.Id.Place, 0.8f, 1.1f);
+        if (wasStranded && !PlayerStranded)
+        {
+            Announce("ENGINE RESTORED — BACK IN THE FIGHT");
+            SFX.Ui(SFX.Id.Warp, 0.7f, 1.3f);
+        }
+        return true;
     }
 
     // Combat-feel feedback + shipyard toast.
     const float HitMark = 0.22f, HitMarkBig = 0.45f; // a hit, and a hit that broke something
     float hitMarkT, dmgT;
     Vector3 dmgDir = Vector3.forward;
-    string builderToast = "";
-    float toastT;
 
     // Which slice of the universe the player occupies (for crew zone-matching).
     public string ZoneName => currentPlanet == null ? "SPACE" : currentPlanet.name;
+
+    // Which theme should be playing (Score.Themes).
+    public string MusicKey => state == State.Playing || state == State.Build ? ZoneName : "MENU";
 
     // ── Campaign surface ─────────────────────────────────────────────────────
     // Story mode lives in Campaign.cs / StoryData.cs; these are the only holes
@@ -195,7 +204,7 @@ public class GameManager : MonoBehaviour
     // Free flight at the default difficulty goes easy on a new pilot: one raider
     // at a time, slower on the turn. Asking for more in Settings gets more.
     bool Rookie => Progression.Level < 3 && GameSettings.enemyCount <= 2 && !Scripted;
-    static bool Scripted => Campaign.Instance != null && Campaign.Instance.Active;
+    public bool Scripted => Campaign.Instance != null && Campaign.Instance.Active;
     public float NpcSkill => GameSettings.npcSkill * (Rookie ? 0.75f : 1f);
     // With friends aboard they are the wing, and a fight grows with them.
     int WantAllies => ovrAllies >= 0 ? ovrAllies : Crew.On ? 0 : GameSettings.allyCount;
@@ -225,7 +234,7 @@ public class GameManager : MonoBehaviour
     public void OnPlayerHitConfirm()
     {
         hitMarkT = Mathf.Max(hitMarkT, HitMark);
-        SFX.Ui(SFX.Id.Confirm, 0.45f);
+        SFX.Ui(SFX.Id.Mark, 0.8f);
     }
 
     public void OnPlayerDamaged(Vector3 towardAttacker)
@@ -235,7 +244,12 @@ public class GameManager : MonoBehaviour
         dmgT = 1.2f;
     }
 
-    public void BuilderToast(string msg) { builderToast = msg; toastT = 2.5f; }
+    public void BuilderToast(string msg)
+    {
+        Shipyard.Say(gearGiven ? msg + ". Landing gear added, free" : msg);
+        gearGiven = false;
+    }
+    bool gearGiven; // a ship from before landing gear has just been given some: said with the next toast
 
     static string WeatherLabel(WeatherKind k) =>
         k == WeatherKind.Dust ? "GIANT DUST STORM"
@@ -256,10 +270,15 @@ public class GameManager : MonoBehaviour
     {
         if (Instance != null) { Destroy(gameObject); return; }
         Instance = this;
+        panel = Panel;
+        mapLabel = MapLabel;
+        statRow = StatRow;
     }
 
     void OnApplicationQuit()
     {
+        Gather.Settle();
+        SaveDesign(); // what was bought for it is on record
         Progression.Flush();
     }
 
@@ -277,24 +296,27 @@ public class GameManager : MonoBehaviour
         }
         cam.clearFlags      = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(0.01f, 0.015f, 0.045f);
+        cam.allowHDR        = false; // no bloom to feed, and a lamp stored as 3x white can't be smoothed into its dark frame: lit edges crawled
         cam.farClipPlane    = 48000f; // the whole widened system stays visible
 
         RenderSettings.ambientMode  = UnityEngine.Rendering.AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(0.18f, 0.2f, 0.28f);
-        var sun = new GameObject("Sun").AddComponent<Light>();
+        var sun = new GameObject("Sunlight").AddComponent<Light>();
         sun.type = LightType.Directional;
         sun.intensity = 0.9f;
         sun.color = new Color(0.85f, 0.9f, 1f);
-        sun.transform.rotation = Quaternion.Euler(35f, -60f, 0f);
-        sunDir = sun.transform.rotation * Vector3.forward;
+        sunDir = Sun.Light;
+        sun.transform.rotation = Quaternion.LookRotation(sunDir);
+        sun.cullingMask = ~(1 << Parasol.Layer | 1 << Interior.Layer); // where the sun doesn't reach
+        RenderSettings.sun = sun;
         RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Custom;
         RenderSettings.customReflection = FX.Reflections(-sunDir);
-        if (!Application.isMobilePlatform) QualitySettings.antiAliasing = 4; // block hulls are all edges
+        if (!Application.isMobilePlatform) QualitySettings.antiAliasing = 4; // block hulls are all edges. A browser takes it from its quality level (High) instead
 
         // Starfield follows the camera's position (not rotation) so the stars
         // read as infinitely distant no matter how far the player flies.
         starfieldRoot = new GameObject("StarfieldRoot").transform;
-        FX.Starfield(starfieldRoot);
+        NightSky.Create(starfieldRoot);
 
         // The space scene: carrier + every planet's globe, all visible at once.
         // Fly into a globe's cloud shell and you enter that planet's own flat,
@@ -365,7 +387,7 @@ public class GameManager : MonoBehaviour
 
         // A jump gate off each world's sunny side, clear of rings and belts,
         // turned so that coming out of it puts the planet beside you, not ahead.
-        gates = new Gate[planetDefs.Length + 1];
+        gates = new Gate[planetDefs.Length + 2];
         for (int i = 0; i < planetDefs.Length; i++)
         {
             var def = planetDefs[i];
@@ -379,24 +401,20 @@ public class GameManager : MonoBehaviour
         Vector3 bow = new Vector3(190f, 50f, 360f);
         gates[planetDefs.Length] = Gate.Create(spaceRoot, bow, Quaternion.LookRotation(new Vector3(70f, 45f, 0f) - bow), 45f);
 
+        // The last hangs clear of the sun's pull. You come out with it filling the
+        // sky to one side and Parasol a speck in front of it.
+        Vector3 off18 = Quaternion.AngleAxis(18f, Vector3.Cross(Sun.Light, Vector3.up)) * Sun.Light;
+        gates[SunGate] = Gate.Create(spaceRoot, Sun.Centre + off18 * 9400f,
+                                     Quaternion.LookRotation(Quaternion.AngleAxis(32f, Vector3.up) * -off18), 60f);
+
         // Deep-space points of interest — landmarks (and cover) on the long
         // hauls between worlds. The Graveyard hides a wrecked capital ship.
         CreateAsteroidField("Shatter Field", new Vector3(7500f, 600f, -2500f), 700f, 42);
         CreateAsteroidField("The Spindle", new Vector3(-4500f, -900f, 8500f), 550f, 30);
         CreateAsteroidField("The Graveyard", new Vector3(9500f, -2200f, 9500f), 850f, 48);
 
-        // The star itself: a blazing disc with a soft halo, hung where the
-        // directional light actually comes from.
-        // Beyond every planet and carried with the camera (see Update), so you
-        // can't fly past it and it never hangs in front of a world.
-        star = new GameObject("Star").transform;
-        star.SetParent(spaceRoot, false);
-        star.position = -sunDir * StarDistance;
-        star.localScale = Vector3.one * StarDistance * 0.055f;
-        star.gameObject.AddComponent<MeshFilter>().mesh = MeshFactory.CreateSphereMesh();
-        star.gameObject.AddComponent<MeshRenderer>().material =
-            FX.Standard(Color.black, new Color(1f, 0.95f, 0.8f), 0f, 0f);
-        DeepSpace.Corona(star, sunDir);
+        // The sun, a real place at the end of a long haul (Sun.cs).
+        Sun.Create(spaceRoot, sun);
 
         new GameObject("Weather").AddComponent<Weather>();
 
@@ -406,6 +424,9 @@ public class GameManager : MonoBehaviour
 
         new GameObject("Campaign").AddComponent<Campaign>();
         new GameObject("Crew").AddComponent<Crew>();
+        new GameObject("Gather").AddComponent<Gather>();
+        new GameObject("Music").AddComponent<Music>();
+        new GameObject("Ambience").AddComponent<Ambience>();
 
         // Bake every block material (and so every procedural texture) up front,
         // while the menu is the only thing on screen. They are cached for the
@@ -438,23 +459,24 @@ public class GameManager : MonoBehaviour
             PlayerPrefs.SetString("ship_backup", savedCode);
             PlayerPrefs.Save();
         }
-        blueprint = saved != null && saved.Count(BlockType.Thruster) > 0 ? saved : DefaultPlayerBlueprint();
+        blueprint = saved != null && saved.Engines > 0 ? saved : DefaultPlayerBlueprint();
+        if (ShipPresets.GiveLanding(blueprint, out gearGiven) && gearGiven) SaveDesign();
     }
 
     void Update()
     {
         if (starfieldRoot != null) starfieldRoot.position = cam.transform.position;
-        if (star != null) star.position = cam.transform.position - sunDir * StarDistance;
         if (announceT > 0f) announceT -= Time.deltaTime;
         if (hitMarkT > 0f) hitMarkT -= Time.deltaTime;
         if (dmgT > 0f) dmgT -= Time.deltaTime;
-        if (toastT > 0f) toastT -= Time.deltaTime;
         if (pickupT > 0f) pickupT -= Time.deltaTime;
         if (streakT > 0f && state == State.Playing) streakT -= Time.deltaTime;
 
         Web.Ready();
         if (Web.LostMouse(state == State.Playing && !paused && !mapView)) SetPaused(true);
+        else if (Keys.Listening) Keys.Listen();
         else if (Input.GetKeyDown(KeyCode.Escape) && !Web.SwallowEsc) Back();
+        if (TouchControls.Upright && state == State.Playing && !paused) SetPaused(true);
         if (paused)
         {
             // Frozen, except when friends are in it: then only the pilot stops.
@@ -462,12 +484,11 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        TouchControls.ShipyardMode = state == State.Build && !ShipPicker.Open;
         TouchControls.Poll();
         if (TouchControls.MapTap)
         {
             TouchControls.MapTap = false;
-            if (state == State.Playing && !InTransit) ToggleMap();
+            if (state == State.Playing && !InTransit && !mapView) ToggleMap(); // the open map has its own way out
         }
 
         switch (state)
@@ -484,13 +505,7 @@ public class GameManager : MonoBehaviour
                 break;
 
             case State.Build:
-                if (blueprint.Version != buildStatsVersion) RefreshBuildStats();
-                // Runs before the builder's own Update, so a click on a panel
-                // never reaches the block behind it.
-                if (builder != null)
-                    builder.enabled = !ShipPicker.Open &&
-                        !((Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1)) && OverBuildPanel());
-                if (Input.GetKeyDown(KeyCode.Return) && !ShipPicker.Open && ReadyToLaunch()) Launch();
+                Shipyard.Tick();
                 break;
 
             case State.Playing:
@@ -498,25 +513,25 @@ public class GameManager : MonoBehaviour
                 hudRefreshT -= Time.deltaTime;
                 if (hudRefreshT <= 0f) { hudRefreshT = 0.1f; RefreshHudText(); }
                 TickWarning(Time.deltaTime);
-                if (Input.GetKeyDown(KeyCode.H)) showHelp = !showHelp;
-                if (Input.GetKeyDown(KeyCode.M) && !InTransit) ToggleMap();
-                if (!mapView && !InTransit)
-                {
-                    if (Input.GetKeyDown(KeyCode.Alpha1)) camMode = 1;
-                    if (Input.GetKeyDown(KeyCode.Alpha2)) camMode = 2;
-                    if (Input.GetKeyDown(KeyCode.Alpha3)) camMode = 3;
-                }
+                if (Keys.Down(Key.Help)) showHelp = !showHelp;
+                if (Keys.Down(Key.Map) && !InTransit) ToggleMap();
+                if (!mapView && !InTransit && Foot == null && Keys.Down(Key.View)) camMode = camMode % 3 + 1; // chase, rear, free
                 if (surface != null && surface.Jobs != null && !InTransit) surface.Jobs.Tick(this);
                 if (surface != null && surface.City != null && !InTransit) surface.City.Tick(this);
+                Colossus.Tick(this);
+                if (surface != null && surface.Race != null && !InTransit) surface.Race.Tick(this);
                 if (Foot != null) TickFoot();
-                else if (landNote.Length > 0 && !ShipInputSuspended && Input.GetKeyDown(KeyCode.L)) StepOut();
-                if (Foot == null && PlayerStranded && Input.GetKeyDown(KeyCode.R)) EnterBuild(false);
+                else if (landNote.Length > 0 && !ShipInputSuspended && Keys.Down(Key.Land)) StepOut();
+                if (Foot == null && PlayerStranded && Keys.Down(Key.Call)) EnterBuild(false);
                 if (Carrier.Instance != null && Carrier.Instance.CanRefit(PlayerShip) &&
-                    Input.GetKeyDown(KeyCode.E)) EnterBuild(false);
+                    Keys.Down(Key.Use)) EnterBuild(false);
                 if (InTransit) TickTransit();
                 else CheckSceneTransitions();
+                if (Lost) { TickLost(); if (state != State.Playing) break; }
                 if (Campaign.Instance != null) Campaign.Instance.Tick();
                 MaintainPopulation();
+                if (!InTransit) FleetBattle.Tick(this);
+                Boarding.Tick(this);
                 if (mapView) MapCamera();
                 else FollowCamera();
                 break;
@@ -527,17 +542,22 @@ public class GameManager : MonoBehaviour
     // One rule: Esc always goes one step back. In the shipyard and in flight
     // that step is the pause menu, and the pause menu reaches every screen.
 
-    bool paused, pausedSettings;
+    bool paused, pausedSettings, pausedHold;
     bool pausedGate; // the pause is a gate asking where to
     public bool Paused => paused;
 
     void Back()
     {
-        if (pausedSettings) { pausedSettings = false; return; }
+        if (Keys.Open) { Keys.Close(); return; }
+        if (pausedSettings) { pausedSettings = false; PlayerPrefs.Save(); return; }
+        if (pausedHold) { pausedHold = false; return; }
         if (paused) { SetPaused(false); return; }
         switch (state)
         {
             case State.Settings:
+                PlayerPrefs.Save();
+                state = State.Menu;
+                break;
             case State.Story:
                 state = State.Menu;
                 break;
@@ -550,8 +570,7 @@ public class GameManager : MonoBehaviour
                 else SetPaused(true);
                 break;
             case State.Build:
-                if (ShipPicker.Open) ShipPicker.Close();
-                else SetPaused(true);
+                if (!Shipyard.Back()) SetPaused(true);
                 break;
         }
     }
@@ -559,7 +578,8 @@ public class GameManager : MonoBehaviour
     void SetPaused(bool on)
     {
         paused = on;
-        pausedSettings = pausedGate = false;
+        pausedSettings = pausedGate = pausedHold = false;
+        if (Keys.Open) Keys.Close();
         bool freeze = on && !Crew.On; // friends play on
         Time.timeScale = freeze ? 0f : 1f;
         AudioListener.pause = freeze; // UI clicks opt out (SFX.Fire)
@@ -568,11 +588,19 @@ public class GameManager : MonoBehaviour
             var pilot = PlayerShip.GetComponent<PlayerController>();
             if (pilot != null) pilot.Park(); // nobody shoots at a pilot reading a menu, for a while
         }
-        if (builder != null) builder.enabled = !on;
+        Shipyard.Working = !on;
         bool free = on || state != State.Playing || mapView;
-        Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
-        Cursor.visible = free;
+        HoldMouse(!free);
         if (!free) Web.Capture();
+    }
+
+    // Never on a phone: a browser that grants it sends every tap to the middle
+    // of the screen, and then no button works.
+    static void HoldMouse(bool on)
+    {
+        on &= !TouchControls.Enabled;
+        Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None;
+        Cursor.visible = !on;
     }
 
     void TickBehindMenu()
@@ -584,7 +612,11 @@ public class GameManager : MonoBehaviour
         if (pausedGate && PlayerShip != null && PlayerShip.Body != null && !PlayerShip.Body.isKinematic) PlayerShip.Body.velocity = Vector3.zero;
         if (InTransit) TickTransit();
         else if (!pausedGate) CheckSceneTransitions();
+        if (Lost) { TickLost(); if (state != State.Playing) return; }
+        if (Campaign.Instance != null) { Campaign.Instance.Tick(); if (state != State.Playing) return; } // a contract's clock runs on too
         MaintainPopulation();
+        if (!InTransit) FleetBattle.Tick(this);
+        if (surface != null && surface.Jobs != null && !InTransit) surface.Jobs.Tick(this); // friends may be on it too
         if (mapView) MapCamera();
         else FollowCamera();
     }
@@ -613,6 +645,27 @@ public class GameManager : MonoBehaviour
 
     public string HowFar(float metres) => DistanceText(metres);
 
+    // ── What a fleet battle needs (FleetBattle, Warship) ─────────────────────
+
+    public Transform Space => spaceRoot;
+    public Vector3 Home => Carrier.Instance != null ? Carrier.Instance.transform.position : Vector3.zero;
+
+    // Nothing big within `room` of here, and no world's clouds.
+    public bool OpenSky(Vector3 at, float room)
+    {
+        foreach (var def in planetDefs) if ((at - def.spacePos).magnitude < def.EntryRadius + room) return false;
+        foreach (var poi in pois) if ((at - poi.pos).magnitude < 700f + room) return false;
+        foreach (var g in gates) if (g != null && (at - g.transform.position).magnitude < room) return false;
+        return (at - Home).magnitude > room && (at - Sun.Centre).magnitude > Sun.Radius + Sun.Reach + room;
+    }
+
+    public void Bounty(Vector3 at, Vector3 drift, int value)
+    {
+        score += ScoreKill(value, true);
+        OnLevelUp(Progression.OnKill(value));
+        DropSalvage(at, drift, value);
+    }
+
     // Something a friend's machine runs was shot down in this sky. Everyone who
     // was there is paid; whoever landed the last hit gets the streak.
     public void CrewKill(Vector3 at, Vector3 drift, Faction side, int value, bool mine)
@@ -620,6 +673,7 @@ public class GameManager : MonoBehaviour
         FX.Explosion(at, FX.Accent(side), 1.6f);
         SFX.Play(SFX.Id.BigBoom, at, 0.8f, 1f);
         if (value <= 0) return;
+        if (side == Faction.Enemy && Campaign.Instance != null) Campaign.Instance.OnEnemyKilled(null); // a contract counts it whoever ran it
         score += ScoreKill(value, mine);
         OnLevelUp(Progression.OnKill(value));
         DropSalvage(at, drift, value);
@@ -688,6 +742,13 @@ public class GameManager : MonoBehaviour
         GUI.Label(new Rect(x + 12, y + 4, 220, 22), crew.Heading, HudSkin.Heading);
         if (crew.Lines.Count == 0) GUI.Label(new Rect(x + 12, y + 28, 220, 22), "Nobody else yet", HudSkin.Label);
         for (int i = 0; i < crew.Lines.Count; i++) GUI.Label(new Rect(x + 12, y + 28 + i * 22, 220, 22), crew.Lines[i], HudSkin.Label);
+        if (Teamwork.Doing.Length > 0)
+        {
+            Panel(new Rect(x, y + h + 6f, 240, 72));
+            GUI.Label(new Rect(x + 12, y + h + 10f, 220, 22), Teamwork.Title, HudSkin.Heading);
+            GUI.Label(new Rect(x + 12, y + h + 33f, 220, 40), Teamwork.Doing, HudSkin.Label);
+            h += 78f;
+        }
         return h + 8f;
     }
 
@@ -717,7 +778,7 @@ public class GameManager : MonoBehaviour
     {
         if (Campaign.Instance != null) Campaign.Instance.Stop();
         Crew.Instance.Leave();
-        if (builder != null) { Destroy(builder.gameObject); builder = null; }
+        Shipyard.Close();
         ClearWorld();
         SaveDesign(); // parts bought but not flown yet are already paid for
         Progression.Flush();
@@ -729,7 +790,7 @@ public class GameManager : MonoBehaviour
 
     void SaveDesign()
     {
-        if (blueprint == null || blueprint.Count(BlockType.Thruster) == 0) return;
+        if (blueprint == null || blueprint.Engines == 0) return;
         PlayerPrefs.SetString("ship", NetCodec.Encode(blueprint));
         PlayerPrefs.Save();
     }
@@ -747,6 +808,7 @@ public class GameManager : MonoBehaviour
         GUI.color = Color.white;
         if (pausedSettings) { GuiSettings(sw, sh); return; }
         if (pausedGate) { GuiGate(sw, sh); return; }
+        if (pausedHold) { if (Gather.DrawHold(sw, sh, panel)) pausedHold = false; return; }
 
         if (Crew.On) { GuiCrewPause(sw, sh); return; }
         var camp = Campaign.Instance;
@@ -754,14 +816,16 @@ public class GameManager : MonoBehaviour
         bool story = mission && !camp.IsContract;
         bool flying = state == State.Playing;
 
-        int rows = 4 + (flying ? 1 : 0) + (story ? 1 : 0) + (Web.CanFullScreen ? 1 : 0);
-        float h = 128f + rows * 50f, x = sw / 2 - 150f, y = sh / 2 - h / 2;
+        int rows = 5 + (flying ? 1 : 0) + (story ? 1 : 0) + (Web.CanFullScreen ? 1 : 0);
+        pauseStep = Mathf.Min(50f, (sh - 128f) / rows);
+        float h = 128f + rows * pauseStep, x = sw / 2 - 150f, y = sh / 2 - h / 2;
         Panel(new Rect(sw / 2 - 230, y, 460, h));
         GUI.Label(new Rect(sw / 2 - 220, y + 8, 440, 50), "PAUSED", sTitle);
         y += 68f;
 
         if (PauseButton(x, ref y, "RESUME")) { SetPaused(false); return; }
         if (flying && PauseButton(x, ref y, "BACK TO SHIPYARD")) { EnterBuild(false); return; }
+        if (PauseButton(x, ref y, "MATERIALS")) { pausedHold = true; return; }
         if (PauseButton(x, ref y, story ? "MISSION SELECT" : "STORY MODE")) { LeaveTo(State.Story); return; }
         if (story && PauseButton(x, ref y, "FREE FLIGHT"))
         { LeaveTo(State.Menu); EnterBuild(true); return; }
@@ -771,7 +835,9 @@ public class GameManager : MonoBehaviour
         if (PauseButton(x, ref y, "MAIN MENU")) { LeaveTo(State.Menu); return; }
 
         HudSkin.Label.alignment = TextAnchor.UpperCenter;
-        GUI.Label(new Rect(sw / 2 - 220, y + 6, 440, 40), mission
+        GUI.Label(new Rect(sw / 2 - 220, y + 2, 440, 50), story
+            ? "Next time the mission goes on from this step.\nYour ship, credits and level are kept."
+            : mission
             ? "Leaving ends this mission; it starts over next time.\nYour ship, credits and level are kept."
             : "Your ship, credits and level are kept.", HudSkin.Label);
         HudSkin.Label.alignment = TextAnchor.UpperLeft;
@@ -781,14 +847,16 @@ public class GameManager : MonoBehaviour
     {
         var crew = Crew.Instance;
         bool flying = state == State.Playing;
-        int rows = 4 + (flying ? 1 : 0) + (Web.CanFullScreen ? 1 : 0);
-        float h = 158f + rows * 50f, x = sw / 2 - 150f, y = sh / 2 - h / 2;
+        int rows = 5 + (flying ? 1 : 0) + (Web.CanFullScreen ? 1 : 0);
+        pauseStep = Mathf.Min(50f, (sh - 158f) / rows);
+        float h = 158f + rows * pauseStep, x = sw / 2 - 150f, y = sh / 2 - h / 2;
         Panel(new Rect(sw / 2 - 230, y, 460, h));
         sTitle.normal.textColor = HudSkin.Cyan;
         GUI.Label(new Rect(sw / 2 - 220, y + 8, 440, 50), "MENU", sTitle);
         y += 68f;
         if (PauseButton(x, ref y, "RESUME")) { SetPaused(false); return; }
         if (flying && PauseButton(x, ref y, "BACK TO SHIPYARD")) { EnterBuild(false); return; }
+        if (PauseButton(x, ref y, "MATERIALS")) { pausedHold = true; return; }
         if (PauseButton(x, ref y, "COPY LINK FOR FRIENDS")) { Web.Copy(WebTransport.Link(), "Your link:"); return; }
         if (PauseButton(x, ref y, "SETTINGS")) { pausedSettings = true; return; }
         if (Web.CanFullScreen && PauseButton(x, ref y, Web.FullScreen ? "WINDOWED" : "FULL SCREEN")) { ToggleFullScreen(); return; }
@@ -799,10 +867,11 @@ public class GameManager : MonoBehaviour
         HudSkin.Label.alignment = TextAnchor.UpperLeft;
     }
 
+    float pauseStep = 50f; // closer together on a low screen
     bool PauseButton(float x, ref float y, string label)
     {
-        bool hit = GUI.Button(new Rect(x, y, 300, 44), label, sBtn);
-        y += 50f;
+        bool hit = GUI.Button(new Rect(x, y, 300, pauseStep - 6f), label, sBtn);
+        y += pauseStep;
         if (hit) SFX.Ui(SFX.Id.Click);
         return hit;
     }
@@ -818,136 +887,37 @@ public class GameManager : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         Progression.Flush();
-        buildStatsVersion = -1; // level, credits and the mission's recommendation may have moved
         Contracts.Ensure(Progression.Level);
 
-        ShipPicker.Close();
-        OpenBuilder();
+        Shipyard.Open(this);
         state = State.Build;
+        if (gearGiven) BuilderToast("Your ship is ready");
         if (!fresh && Campaign.Instance != null) Campaign.Instance.OnPlayerRebuild();
-    }
-
-    void OpenBuilder()
-    {
-        if (builder != null) { builder.enabled = false; Destroy(builder.gameObject); }
-        var go = new GameObject("Builder");
-        // In a cradle of empty sky over the refit pad: the hull is hollow, and the
-        // orbit camera (30 m at most) must not dip into the deck.
-        go.transform.position = Carrier.Instance != null ? Carrier.Instance.YardCenter : Vector3.zero;
-        builder = go.AddComponent<ShipBuilder>();
-        builder.Init(blueprint, cam);
-        // Big hulls are shown smaller, or the camera would start inside them.
-        float reach = 0f;
-        foreach (var cell in blueprint.Blocks.Keys) reach = Mathf.Max(reach, ((Vector3)cell).magnitude);
-        go.transform.localScale = Vector3.one * Mathf.Min(1f, 3f / Mathf.Max(reach, 1f));
     }
 
     // Trade the design in the yard for another at full price both ways, as
     // pasting a ship code does. False, with nothing changed, if it can't be paid.
     public bool SwapDesign(ShipBlueprint next)
     {
-        int cost = Progression.CostOf(next), back = Progression.CostOf(blueprint);
-        if (state != State.Build || cost > Progression.Credits + back) return false;
-        Progression.Refund(back);
-        Progression.TrySpend(cost);
-        blueprint.CopyFrom(next);
+        bool given;
+        next = next.Clone();
+        ShipPresets.GiveLanding(next, out given);
+        if (state != State.Build || !Shipyard.Swap(next)) return false;
+        gearGiven = given;
         SaveDesign(); // the credits are already on record, so the ship must be too
         Progression.Flush();
-        OpenBuilder();
         return true;
     }
 
-    // The mouse (or finger) is on one of the shipyard's panels or buttons.
-    // Same rectangles as GuiBuild.
-    bool OverBuildPanel()
+    public Camera ViewCamera => cam;
+    public void OpenPause() => SetPaused(true);
+
+    public void Launch()
     {
-        float sw = Screen.width / uiScale, sh = Screen.height / uiScale;
-        var m = new Vector2(Input.mousePosition.x / uiScale, sh - Input.mousePosition.y / uiScale);
-        bool compact = TouchControls.Enabled;
-        return new Rect(10, 10, 370, compact ? 354 : 460).Contains(m) ||
-               new Rect(390, 10, 100, 78).Contains(m) ||
-               new Rect(sw - 340, 10, 330, compact ? 342 : 372).Contains(m) ||
-               new Rect(10, sh - 120, 560, 110).Contains(m) ||
-               new Rect(sw - 200, sh - 80, 186, 56).Contains(m);
-    }
+        Shipyard.Close();
+        TouchControls.ClearTaps();
 
-    // Needs an engine — and, when a mission asks for a specific hull shape
-    // (the Choir's resonance run), it needs to pass that gate too.
-    bool ReadyToLaunch()
-    {
-        if (blueprint.Count(BlockType.Thruster) == 0) { launchBlock = "Add at least one Thruster to launch"; return false; }
-        if (Campaign.Instance != null && Campaign.Instance.Active)
-        {
-            string why;
-            if (!Campaign.Instance.HullGateOk(blueprint, out why)) { launchBlock = why; return false; }
-        }
-        launchBlock = "";
-        return true;
-    }
-
-    string launchBlock = "";
-
-    // Shipyard engineering readout, cached against ShipBlueprint.Version.
-    int buildStatsVersion = -1;
-    string bMass = "", bAccel = "", bTurn = "", bWallet = "", bBlocks = "", bPower = "";
-    bool bHasThrust, bBalanced, bRecOk = true;
-
-    void RefreshBuildStats()
-    {
-        buildStatsVersion = blueprint.Version;
-        RefreshField();
-        float mass = 0f, thrustN = 0f, heat = 0f;
-        Vector3 com = Vector3.zero, tc = Vector3.zero;
-        foreach (var kv in blueprint.Blocks)
-        {
-            float m = ShipBlueprint.MassOf(kv.Value);
-            mass += m;
-            com += (Vector3)kv.Key * m;
-            if (kv.Value.type == BlockType.Thruster)
-            {
-                float t = 220f * ShipBlueprint.ThrustMult(kv.Value);
-                thrustN += t;
-                tc += (Vector3)kv.Key * t;
-                heat += ShipBlueprint.HeatOf(kv.Value);
-            }
-        }
-        if (mass > 0f) com /= mass;
-        float steer = 0.35f;
-        foreach (var kv in blueprint.Blocks)
-            if (kv.Value.type == BlockType.Steering)
-                steer += (0.7f + 0.5f * ((Vector3)kv.Key - com).magnitude)
-                       * ShipBlueprint.SteerMult(kv.Value);
-
-        // Profile and price lines for the shipyard panels.
-        bWallet = "LEVEL " + Progression.Level + "  ·  " + Progression.Credits + " cr";
-        bBlocks = "Blocks " + blueprint.Blocks.Count + "   Thrusters " + blueprint.Count(BlockType.Thruster) +
-                  "   RCS " + blueprint.Count(BlockType.Steering) + "   Guns " + blueprint.Count(BlockType.Gun) +
-                  "   Armor " + blueprint.Count(BlockType.Armor) + "   Heavy " +
-                  (blueprint.Count(BlockType.Cannon) + blueprint.Count(BlockType.Shield) + blueprint.Count(BlockType.Reactor) + blueprint.Count(BlockType.Missile));
-        int power = blueprint.Power, shipCost = Progression.CostOf(blueprint);
-        int rec = Campaign.Instance != null && Campaign.Instance.Active && !Campaign.Instance.IsContract
-                ? StoryData.RecommendedPower(Campaign.Instance.MissionIndex) : 0;
-        bRecOk = rec == 0 || power >= rec * 0.8f;
-        bPower = "Power " + power + (rec > 0 ? "   (mission recommends " + rec + ")" : "") +
-                 "   ·   Ship value " + shipCost + " cr";
-
-        bMass = mass.ToString("0.0");
-        bAccel = Units.Thrust(mass > 0f ? thrustN / mass : 0f);
-        bTurn = steer.ToString("0.0") + "  ·  " + heat.ToString("0") + " s";
-        bHasThrust = thrustN > 0f;
-        if (bHasThrust)
-        {
-            Vector2 off = new Vector2(tc.x / thrustN - com.x, tc.y / thrustN - com.y);
-            bBalanced = off.magnitude < 0.25f;
-        }
-    }
-
-    void Launch()
-    {
-        Destroy(builder.gameObject);
-        builder = null;
-
-        Vector3 spawn = Carrier.Instance != null ? Carrier.Instance.RespawnPoint : Vector3.zero;
+        Vector3 spawn = Carrier.Instance == null ? Vector3.zero : blueprint.Big ? Carrier.Instance.SlipOf(Crew.Seat) : Carrier.Instance.RespawnOf(Crew.Seat);
         PlayerShip = SpawnShip(blueprint, Faction.Player, spawn, Quaternion.identity);
         PlayerShip.gameObject.AddComponent<PlayerController>();
 
@@ -958,11 +928,10 @@ public class GameManager : MonoBehaviour
         enemyTimer = Scripted ? 0f : QuietStart;
         for (int i = 0; i < GameSettings.asteroidCount; i++) SpawnAsteroidNearPlayer();
 
-        cam.transform.position = PlayerShip.transform.position - Vector3.forward * 18f + Vector3.up * 6f;
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        cam.transform.position = PlayerShip.transform.position + (Vector3.back * 18f + Vector3.up * 6f) * PlayerShip.Scale;
+        HoldMouse(true);
         state = State.Playing;
-        Announce("ALL SYSTEMS ONLINE — GOOD HUNTING");
+        Announce(PlayerShip.Big ? "COME BACK ALONGSIDE TO REFIT" : "ALL SYSTEMS ONLINE — GOOD HUNTING");
         SFX.Ui(SFX.Id.Warp, 0.8f);
         if (Campaign.Instance != null) Campaign.Instance.OnLaunch();
 
@@ -974,9 +943,9 @@ public class GameManager : MonoBehaviour
     void StepOut()
     {
         string no = OnFoot.Refusal(this);
-        if (no.Length > 0) { Announce(no); SFX.Ui(SFX.Id.Click, 0.6f, 0.6f); return; }
+        if (no.Length > 0) { Announce(no); SFX.Ui(SFX.Id.Deny, 0.8f); return; }
         camMode = 1;
-        Foot = OnFoot.Begin(PlayerShip, surface, cam);
+        Foot = surface != null ? OnFoot.Begin(PlayerShip, surface, cam) : PlayerShip.Big ? OnFoot.Topside(PlayerShip) : OnFoot.Dock(PlayerShip);
         if (Foot == null) { Announce("NO LEVEL GROUND HERE — TRY A LITTLE FURTHER ON"); return; }
         SendHostilesHome(); // nobody hunts a pilot on foot
         if (streaks != null && streakRate != 0f)
@@ -1013,7 +982,7 @@ public class GameManager : MonoBehaviour
         Foot.Board();
         EndFoot();
         SnapCamera();
-        Announce("ABOARD — THROTTLE UP TO LIFT OFF");
+        Announce(surface != null ? "ABOARD — THROTTLE UP TO LIFT OFF" : "ABOARD — THROTTLE UP TO FLY");
         SFX.Ui(SFX.Id.Clank, 0.8f, 1.2f);
     }
 
@@ -1037,7 +1006,7 @@ public class GameManager : MonoBehaviour
                 StatRow(22, top + 72, 306, "TIME LEFT", jobs.Clock);
                 HudSkin.Value.normal.textColor = Color.white;
             }
-            else if (!TouchControls.Enabled) GUI.Label(new Rect(22, top + 74, 306, 24), "J  —  drop the job", HudSkin.Label);
+            else if (!TouchControls.Enabled) GUI.Label(new Rect(22, top + 74, 306, 24), Keys.Prompt(Key.DropJob, "drop the job"), HudSkin.Label);
             if (TouchControls.Enabled && GUI.Button(new Rect(348, top, 80, 36), "DROP", sBtn)) jobs.AskDrop();
             if (jobs.Work01 > 0f && jobs.Work01 < 1f)
                 HudSkin.DrawBar(new Rect(sw / 2 - 90, sh / 2 + 70, 180, 10f), jobs.Work01, HudSkin.Good);
@@ -1057,7 +1026,7 @@ public class GameManager : MonoBehaviour
                 GUI.Label(new Rect(sw / 2 - w / 2 + 16, y + 34, w - 32, 68), jobs.CardBrief, sSmall);
                 sSmall.wordWrap = false;
                 GUI.Label(new Rect(sw / 2 - w / 2 + 16, y + 116, w - 190, 24), jobs.CardPay, HudSkin.Label);
-                if (GUI.Button(new Rect(sw / 2 + w / 2 - 170, y + 106, 156, 36), TouchControls.Enabled ? "TAKE THE JOB" : "E  —  TAKE IT", sBtn)) jobs.AskTake();
+                if (GUI.Button(new Rect(sw / 2 + w / 2 - 170, y + 106, 156, 36), TouchControls.Enabled ? "TAKE THE JOB" : Keys.Prompt(Key.Use, "TAKE IT"), sBtn)) jobs.AskTake();
             }
         }
         if (jobs.SaidT > 0f && (Foot == null || Foot.SaidT <= 0f)) GuiSaid(sw, sh, jobs.Speaker, jobs.Said);
@@ -1106,10 +1075,11 @@ public class GameManager : MonoBehaviour
         }
         else if (Foot != null && city.Near == CityLife.Door.Garage)
         {
-            Panel(new Rect(sw / 2 - 190, sh - 256, 380, 222));
-            GUI.Label(new Rect(sw / 2 - 176, sh - 250, 352, 22), "GARAGE", HudSkin.Heading);
+            float w = TouchControls.Enabled ? 336f : 380f, x = TouchControls.Beside(sw, w); // between a phone's radar and its buttons
+            Panel(new Rect(x, sh - 256, w, 222));
+            GUI.Label(new Rect(x + 14, sh - 250, w - 28, 22), "GARAGE", HudSkin.Heading);
             for (int i = 0; i < 4; i++)
-                if (GUI.Button(new Rect(sw / 2 - 176, sh - 224 + i * 46, 352, 40), keyed[i] + city.Menu[i], sBtn)) city.AskBuy(i);
+                if (GUI.Button(new Rect(x + 14, sh - 224 + i * 46, w - 28, 40), keyed[i] + city.Menu[i], sBtn)) city.AskBuy(i);
         }
         if (Foot != null && TouchControls.Enabled && city.Near == CityLife.Door.Bank && city.Prompt.Length > 0 &&
             GUI.Button(new Rect(sw / 2 - 110, sh * 0.3f, 220, 42), "ROB THE BANK", sBtn)) city.AskUse();
@@ -1129,17 +1099,17 @@ public class GameManager : MonoBehaviour
         StatRow(22, 36, 226, "SPEED", Foot.SpeedText);
         StatRow(22, 60, 226, "SHIP", Foot.ShipText);
         HudSkin.Label.alignment = TextAnchor.UpperLeft;
-        GUI.Label(new Rect(22, 86, 80, 22), "JETPACK", HudSkin.Label);
-        HudSkin.DrawBar(new Rect(134, 94, 112, 7f), Foot.Fuel01, HudSkin.Amber);
+        GUI.Label(new Rect(22, 86, 80, 22), Foot.Aboard ? "SUIT" : "JETPACK", HudSkin.Label);
+        HudSkin.DrawBar(new Rect(134, 94, 112, 7f), Foot.Aboard ? Foot.Suit01 : Foot.Fuel01, Foot.Aboard && Foot.Suit01 < 0.45f ? HudSkin.Warn : HudSkin.Amber);
 
         if (Foot.SaidT > 0f) GuiSaid(sw, sh, Foot.Speaker, Foot.Said);
         if (!Foot.Outside) return;
         if (TouchControls.Enabled)
         {
-            float x = sw / 2 - 215f, y = sh * 0.16f;
+            float x = Mathf.Max(sw / 2 - 215f, 268f), y = sh * 0.16f; // right of the foot panel
             if (GUI.Button(new Rect(x, y, 138, 42), Foot.Riding ? "GET OFF" : "SPEEDER", sBtn)) Foot.AskMount();
             if (GUI.Button(new Rect(x + 146, y, 138, 42), "CALL SHIP", sBtn)) Foot.AskCall();
-            if (Foot.Prompt.Length > 0 && GUI.Button(new Rect(x + 292, y, 138, 42), Foot.CanTalk && Foot.Prompt.IndexOf("TALK") > 0 ? "TALK" : "BOARD", sBtn)) Foot.AskUse();
+            if (Foot.Prompt.Length > 0 && GUI.Button(new Rect(x + 292, y, 138, 42), Foot.CanTalk && Foot.Prompt.IndexOf("TALK") >= 0 ? "TALK" : Foot.CanBoard ? "BOARD" : "USE", sBtn)) Foot.AskUse();
         }
         else if (Foot.Prompt.Length > 0)
         {
@@ -1150,10 +1120,13 @@ public class GameManager : MonoBehaviour
 
     void ClearWorld()
     {
+        Gather.Settle();
+        Gather.ForgetText();
         EndFoot();
         // Leave no flight state behind for whichever screen comes next.
         EndTransit();
         SetPaused(false);
+        lostT = -1f;
         mapView = false;
         camMode = 1;
         fov = 60f;
@@ -1173,7 +1146,11 @@ public class GameManager : MonoBehaviour
         asteroids.Clear();
         Bullet.DespawnAll();
         Missile.DespawnAll();
+        Net.DespawnAll();
         Salvage.DespawnAll();
+        Colossus.Clear();
+        Boarding.Clear();
+        FleetBattle.Clear();
         streak = 0; streakT = 0f;
 
         // Always rebuild from space — tear down any surface scene.
@@ -1203,9 +1180,59 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    // ── Lost to the sun ──────────────────────────────────────────────────────
+    // The one way a ship is lost whole. Three seconds to watch it go, then the
+    // same road home as a stranded pilot: design, credits and score kept.
+
+    float lostT = -1f;
+    public bool Lost => lostT >= 0f;
+
+    public void LostToSun()
+    {
+        if (Lost || PlayerShip == null) return;
+        lostT = 0f;
+        streak = 0; streakT = 0f;
+        announceT = 0f;
+        if (mapView) ToggleMap();
+        camMode = 1;
+        CameraShake(1f);
+        var heat = PlayerShip.GetComponent<SunHeat>();
+        if (heat == null) heat = PlayerShip.gameObject.AddComponent<SunHeat>();
+        heat.Consume();
+        SFX.Ui(SFX.Id.Hurt, 1f, 0.5f);
+    }
+
+    void TickLost()
+    {
+        lostT += Time.deltaTime;
+        if (lostT < 3.4f) return;
+        EnterBuild(false); // clears it
+        BuilderToast("The sun took the ship. Your design is safe.");
+    }
+
+    void GuiLost(float sw, float sh)
+    {
+        GUI.color = new Color(1f, 0.45f, 0.12f, 0.75f);
+        GUI.DrawTexture(new Rect(0f, 0f, sw, sh), HudSkin.Vignette);
+        // White as she goes, down to a glow to read by, and out white.
+        float a = Mathf.Clamp01((lostT - 1.3f) / 0.15f) * Mathf.Lerp(0.95f, 0.12f, (lostT - 1.45f) / 0.9f) + Mathf.Clamp01((lostT - 2.9f) / 0.45f);
+        GUI.color = new Color(1f, 0.96f, 0.88f, Mathf.Clamp01(a));
+        GUI.DrawTexture(new Rect(0f, 0f, sw, sh), Texture2D.whiteTexture);
+        GUI.color = Color.white;
+        if (lostT < 1.9f) return;
+        Panel(new Rect(sw / 2 - 230, sh / 2 - 40, 460, 80));
+        sMed.normal.textColor = HudSkin.Amber;
+        GUI.Label(new Rect(sw / 2 - 230, sh / 2 - 36, 460, 38), "LOST TO THE SUN", sMed);
+        sMed.normal.textColor = Color.white;
+        sSmall.alignment = TextAnchor.UpperCenter;
+        GUI.Label(new Rect(sw / 2 - 230, sh / 2 + 4, 460, 26), "Nothing lands there. Back to the shipyard.", sSmall);
+        sSmall.alignment = TextAnchor.UpperLeft;
+    }
+
     // ── Jump gates ───────────────────────────────────────────────────────────
 
-    Gate[] gates;          // one per planetDef, then the carrier's
+    Gate[] gates;          // one per planetDef, then the carrier's, then the sun's
+    int SunGate => planetDefs.Length + 1;
     Vector3 gateWas;       // the player's position last frame
     Gate nearGate;         // for the HUD label
 
@@ -1237,22 +1264,23 @@ public class GameManager : MonoBehaviour
     void GuiGate(float sw, float sh)
     {
         int n = planetDefs.Length;
-        float h = 148f + (n + 1) * 46f, w = 560f, x = sw / 2 - w / 2, y = Mathf.Max(8f, sh / 2 - h / 2);
+        float step = Mathf.Min(46f, (sh - 164f) / (n + 2)), tall = step - 8f; // a phone is short
+        float h = 148f + (n + 2) * step, w = 560f, x = sw / 2 - w / 2, y = Mathf.Max(8f, sh / 2 - h / 2);
         Panel(new Rect(x, y, w, h));
         sMed.alignment = TextAnchor.UpperCenter;
         sMed.normal.textColor = Gate.Tint;
         GUI.Label(new Rect(x, y + 14f, w, 34f), "JUMP GATE — WHERE TO?", sMed);
         sMed.normal.textColor = Color.white;
         y += 58f;
-        for (int i = 0; i <= n; i++, y += 46f)
+        for (int i = 0; i <= SunGate; i++, y += step)
         {
-            bool home = i == n;
-            sSmall.normal.textColor = home ? new Color(0.3f, 0.9f, 1f) : planetDefs[i].radarColor;
-            GUI.Label(new Rect(x + 28f, y + 8f, 180f, 26f), home ? "Carrier" : planetDefs[i].name, sSmall);
-            if (GateButton(new Rect(x + 212f, y, 154f, 38f), home ? "FLIGHT DECK" : "ORBIT",
+            bool home = i == n, sun = i == SunGate;
+            sSmall.normal.textColor = home ? new Color(0.3f, 0.9f, 1f) : sun ? Sun.Tint : planetDefs[i].radarColor;
+            GUI.Label(new Rect(x + 28f, y + tall * 0.5f - 11f, 180f, 26f), home ? "Carrier" : sun ? "The Sun" : planetDefs[i].name, sSmall);
+            if (GateButton(new Rect(x + 212f, y, 154f, tall), home ? "FLIGHT DECK" : sun ? "HIGH ORBIT" : "ORBIT",
                            currentPlanet == null && nearGate == gates[i]))
             { SetPaused(false); BeginJump(i, false); return; }
-            if (!home && GateButton(new Rect(x + 378f, y, 154f, 38f), "SURFACE", currentPlanet == planetDefs[i]))
+            if (!home && !sun && GateButton(new Rect(x + 378f, y, 154f, tall), "SURFACE", currentPlanet == planetDefs[i]))
             { SetPaused(false); BeginJump(i, true); return; }
         }
         sSmall.normal.textColor = new Color(0.45f, 0.95f, 1f);
@@ -1270,12 +1298,11 @@ public class GameManager : MonoBehaviour
 
     void BeginJump(int to, bool land)
     {
-        bool home = to == planetDefs.Length;
         jumping = true;
         Campaign.Did("GATE");
         lunge = -1f;
         jumpGate = gates[to];
-        jumpDef = home ? null : planetDefs[to];
+        jumpDef = to < planetDefs.Length ? planetDefs[to] : null;
         jumpLand = land;
         StartTransit(false, jumpDef, null);
         if (land) nextSurface = SurfaceWorld.Begin(jumpDef, FreeOrigin());
@@ -1293,7 +1320,7 @@ public class GameManager : MonoBehaviour
         }
         if (!wasDown) DespawnTransient();
         PutShip(jumpGate);
-        Announce(jumpDef == null ? "CARRIER — WELCOME HOME" : jumpDef.name.ToUpper() + " — ORBIT");
+        Announce(jumpGate == gates[SunGate] ? "THE SUN — KEEP YOUR DISTANCE" : jumpDef == null ? "CARRIER — WELCOME HOME" : jumpDef.name.ToUpper() + " — ORBIT");
         if (Campaign.Instance != null)
         {
             Campaign.Instance.OnZoneChanged();
@@ -1305,7 +1332,8 @@ public class GameManager : MonoBehaviour
     {
         PlayerShip.transform.SetPositionAndRotation(at.Exit, at.transform.rotation);
         if (!PlayerShip.Body.isKinematic) PlayerShip.Body.velocity = at.transform.forward * DiveSpeed;
-        gateWas = at.Exit;
+        if (PlayerShip.Big) PlayerShip.transform.position += at.transform.forward * PlayerShip.HullSize.z * 0.5f; // stern clear of the ring
+        gateWas = PlayerShip.transform.position;
         SFX.Ui(SFX.Id.Warp, 1f, 1.3f);
         FX.Flash(at.Exit, Gate.Tint, 5f, 0.5f);
     }
@@ -1328,7 +1356,7 @@ public class GameManager : MonoBehaviour
     EntryView entryView;
     SurfaceWorld nextSurface;  // the world being built while we dive at it
     bool jumping, jumpLand;    // this transit is a gate jump: to a surface, or to space
-    PlanetDef jumpDef;         // null: the carrier
+    PlanetDef jumpDef;         // null: the carrier, or the sun
     float lunge;               // seconds since the ship leapt ahead; negative before
     Gate jumpGate;             // the space gate at the destination
 
@@ -1359,7 +1387,7 @@ public class GameManager : MonoBehaviour
         transitCam = PlayerShip.transform.InverseTransformPoint(cam.transform.position);
         if (entryView == null) entryView = EntryView.Create(cam);
         entryView.Show(PlayerShip, cloud);
-        SFX.Ui(SFX.Id.Warp, 0.8f, 0.6f);
+        SFX.Ui(SFX.Id.Jump, 0.8f);
     }
 
     void EndTransit()
@@ -1438,7 +1466,8 @@ public class GameManager : MonoBehaviour
         float swing = Mathf.Sin(along * Mathf.PI);
         swing *= swing;
         float hull = PlayerShip.HullSize.magnitude;
-        float dist = Mathf.Lerp(16.8f, Mathf.Clamp(hull * 1.35f, 9f, 16.8f), swing);
+        float far = 16.8f * PlayerShip.Scale;
+        float dist = Mathf.Lerp(far, Mathf.Clamp(hull * 1.35f, 9f, far), swing);
         Vector3 at = Quaternion.Euler(Mathf.Lerp(17f, 13f, swing), swing * (jumping ? 14f : transitDown ? 48f : -40f), 0f)
                      * Vector3.back * dist;
         float wide = jumping ? 74f : 64f;
@@ -1447,14 +1476,14 @@ public class GameManager : MonoBehaviour
             // The ship leaps away down the tunnel and the camera is hauled after it.
             if (lunge >= 0f) lunge += Time.deltaTime;
             float leap = lunge < 0f ? 0f : Mathf.SmoothStep(0f, 1f, lunge / 0.22f) * (1f - Mathf.SmoothStep(0f, 1f, (lunge - 0.22f) / 0.75f));
-            at += at.normalized * leap * 26f;
+            at += at.normalized * leap * 26f * PlayerShip.Scale;
             wide += leap * 34f;
         }
         if (approach) at = Vector3.Lerp(transitCam, at, Mathf.SmoothStep(0f, 1f, transitT / 0.38f));
 
         shake = Mathf.Lerp(shake, 0f, Time.deltaTime * 4f);
         cam.transform.position = t.TransformPoint(at) + Random.insideUnitSphere * shake * 0.4f;
-        cam.transform.LookAt(t.position + t.forward * Mathf.Lerp(6f, 1.5f, swing), t.up);
+        cam.transform.LookAt(t.position + t.forward * Mathf.Lerp(6f, 1.5f, swing) * PlayerShip.Scale, t.up);
         fov = Mathf.Lerp(fov, wide, Time.deltaTime * (jumping ? 9f : 5f));
         cam.fieldOfView = fov;
         entryView.Set(veil, heat, !approach);
@@ -1532,6 +1561,8 @@ public class GameManager : MonoBehaviour
     // control refills the new scene within seconds.
     void DespawnTransient()
     {
+        if (PlayerShip != null && PlayerShip.Wing != null) PlayerShip.Wing.Recall(this);
+        Gather.Settle();
         for (int i = Ships.Count - 1; i >= 0; i--)
             if (Ships[i] != null && Ships[i] != PlayerShip &&
                 Ships[i].missionTag.Length == 0) // escorts come with us
@@ -1543,14 +1574,38 @@ public class GameManager : MonoBehaviour
         asteroids.Clear();
         Bullet.DespawnAll();
         Missile.DespawnAll();
+        Net.DespawnAll();
         Salvage.DespawnAll();
+    }
+
+    // Somewhere else, at rest, with the camera already there (the grid of a race).
+    public void PutShipAt(Vector3 at, Quaternion face)
+    {
+        PlayerShip.SetAnchored(false);
+        PlayerShip.transform.SetPositionAndRotation(at, face);
+        PlayerShip.Body.position = at;
+        PlayerShip.Body.rotation = face;
+        PlayerShip.Body.velocity = PlayerShip.Body.angularVelocity = Vector3.zero;
+        SnapCamera();
+    }
+
+    // The nearest thing the camera draws, as far out as what's round it allows:
+    // depth is spent close to the eye, and at 0.3 m the far worlds and the
+    // carrier shimmer where surfaces lie close (measured: five times worse).
+    void LateUpdate()
+    {
+        if (cam == null) return;
+        Vector3 eye = cam.transform.position;
+        cam.nearClipPlane = !Physics.CheckSphere(eye, 5.5f, ~0, QueryTriggerInteraction.Ignore) ? 3f
+                          : !Physics.CheckSphere(eye, 1.7f, ~0, QueryTriggerInteraction.Ignore) ? 0.9f : 0.2f;
     }
 
     void SnapCamera()
     {
         var t = PlayerShip.transform;
-        cam.transform.position = t.position - t.forward * 16f + t.up * 5f;
-        cam.transform.LookAt(t.position + t.forward * 6f, t.up);
+        float s = PlayerShip.Scale;
+        cam.transform.position = t.position + (t.up * 5f - t.forward * 16f) * s;
+        cam.transform.LookAt(t.position + t.forward * 6f * s, t.up);
     }
 
     // ── Spawning ─────────────────────────────────────────────────────────────
@@ -1587,6 +1642,9 @@ public class GameManager : MonoBehaviour
         return pos;
     }
 
+    // A fighter out of the player's own hangar (Wing); the story's paint is not theirs.
+    public Ship Launched(ShipBlueprint bp, Vector3 at, Quaternion face) => SpawnShip(bp, Faction.Ally, at, face);
+
     void SpawnEnemy()
     {
         if (PlayerShip == null) return;
@@ -1596,12 +1654,15 @@ public class GameManager : MonoBehaviour
         bool heavy = Random.value < (ovrHeavy ? 0.6f : 0.22f);
         int tier = NpcTier();
         // From Act II the raiders are the Foundry's batches: identical hulls.
-        bool legion = Campaign.Instance != null && Campaign.Instance.LegionSky;
-        var bp = legion ? (heavy ? NpcData.LegionHeavyBlueprint(tier) : NpcData.LegionBlueprint(tier))
+        var story = Campaign.Instance;
+        bool concord = story != null && story.Concord(Faction.Enemy), legion = story != null && story.LegionSky;
+        var bp = concord ? NpcData.ConcordBlueprint(tier, heavy)
+               : legion ? (heavy ? NpcData.LegionHeavyBlueprint(tier) : NpcData.LegionBlueprint(tier))
                         : (heavy ? HeavyBlueprint(tier) : NPCBlueprint(tier));
         var s = SpawnShip(bp, Faction.Enemy, pos,
             Quaternion.LookRotation(PlayerShip.transform.position - pos));
         s.scoreValue = heavy ? 900 : 500;
+        if (concord) s.Paint(NpcData.ConcordGrey);
         s.gameObject.AddComponent<NPCController>();
     }
 
@@ -1611,7 +1672,9 @@ public class GameManager : MonoBehaviour
         Vector3 pos = ClampToScene(PlayerShip.transform.position
                     + PlayerShip.transform.right * Random.Range(-20f, 20f)
                     + PlayerShip.transform.up * 8f - PlayerShip.transform.forward * 10f);
-        var s = SpawnShip(NPCBlueprint(NpcTier()), Faction.Ally, pos, PlayerShip.transform.rotation);
+        bool concord = Campaign.Instance != null && Campaign.Instance.Concord(Faction.Ally);
+        var s = SpawnShip(concord ? NpcData.ConcordBlueprint(NpcTier(), false) : NPCBlueprint(NpcTier()), Faction.Ally, pos, PlayerShip.transform.rotation);
+        if (concord) s.Paint(NpcData.ConcordGrey);
         s.gameObject.AddComponent<NPCController>();
     }
 
@@ -1656,8 +1719,9 @@ public class GameManager : MonoBehaviour
         Ships.RemoveAll(s => s == null);
 
         // No asteroid rain under a gravity field — canyon flying stays clean.
-        bool inGravity = PlayerShip != null &&
-            GravityField.Sample(PlayerShip.transform.position).sqrMagnitude > 0.01f;
+        bool sunside = PlayerShip != null && Sun.Near(PlayerShip.transform.position); // nor ships so near the sun
+        bool inGravity = PlayerShip != null && (sunside ||
+            GravityField.Sample(PlayerShip.transform.position).sqrMagnitude > 0.01f);
 
         asteroidTimer -= Time.deltaTime;
         if (!inGravity && asteroids.Count < WantAsteroids && asteroidTimer <= 0f)
@@ -1668,14 +1732,14 @@ public class GameManager : MonoBehaviour
 
         enemyTimer -= Time.deltaTime;
         if (!Scripted && PlayerShip != null && PlayerShip.Invulnerable) enemyTimer = Mathf.Max(enemyTimer, QuietStart); // still parked
-        if (Foot == null && !Crew.Led && CountFaction(Faction.Enemy) < WantEnemies + Crew.Company && enemyTimer <= 0f) // nobody hunts a pilot on foot
+        if (Foot == null && !sunside && !Crew.Led && CountFaction(Faction.Enemy) < WantEnemies + Crew.Company && enemyTimer <= 0f) // nobody hunts a pilot on foot
         {
             SpawnEnemy();
             enemyTimer = 4f;
         }
 
         allyTimer -= Time.deltaTime;
-        if (CountFaction(Faction.Ally) < WantAllies && allyTimer <= 0f)
+        if (!sunside && CountFaction(Faction.Ally) < WantAllies && allyTimer <= 0f)
         {
             SpawnAlly();
             allyTimer = 12f;
@@ -1695,7 +1759,7 @@ public class GameManager : MonoBehaviour
     int CountFaction(Faction f)
     {
         int n = 0;
-        foreach (var s in Ships) if (s != null && s.faction == f) n++;
+        foreach (var s in Ships) if (s != null && s.faction == f && !s.FromHangar) n++;
         return n;
     }
 
@@ -1716,7 +1780,9 @@ public class GameManager : MonoBehaviour
             pickupText = "ROCK SHATTERED  +" + pts;
             pickupT = 1.2f;
             OnLevelUp(Progression.OnMine(pts));
+            Gather.Rock(ast.transform.position, ast.Size == Asteroid.AsteroidSize.Large);
             if (Campaign.Instance != null) Campaign.Instance.OnAsteroidMined();
+            if (Teamwork.Helping) Teamwork.Mined();
         }
 
         if (!drifting) return;
@@ -1777,12 +1843,13 @@ public class GameManager : MonoBehaviour
 
         var t = PlayerShip.transform;
         bool rear = camMode == 2;
-        Vector3 target = t.position + t.forward * (rear ? 16f : -16f) + t.up * 5f;
+        float s = PlayerShip.Scale; // stands back from a capital ship
+        Vector3 target = t.position + (t.forward * (rear ? 16f : -16f) + t.up * 5f) * s;
         cam.transform.position = Vector3.Lerp(cam.transform.position, target, Time.deltaTime * 5f);
 
         shake = Mathf.Lerp(shake, 0f, Time.deltaTime * 4f);
         cam.transform.position += Random.insideUnitSphere * shake * 0.4f;
-        cam.transform.LookAt(t.position + t.forward * (rear ? -6f : 6f), t.up);
+        cam.transform.LookAt(t.position + t.forward * (rear ? -6f : 6f) * s, t.up);
 
         // FOV kick while boosting sells the speed; turbo stretches it further.
         float targetFov = PlayerShip.TurboActive ? 84f
@@ -1817,9 +1884,9 @@ public class GameManager : MonoBehaviour
         cam.transform.rotation = Quaternion.Euler(pitch, e.y + Input.GetAxis("Mouse X") * 2f, 0f);
 
         Vector3 move = cam.transform.rotation * new Vector3(
-            Input.GetAxis("Horizontal"), 0f, Input.GetAxis("Vertical"));
-        move.y += (Input.GetKey(KeyCode.E) ? 1f : 0f) - (Input.GetKey(KeyCode.Q) ? 1f : 0f);
-        float speed = Input.GetKey(KeyCode.LeftShift) ? 200f : 50f;
+            Keys.Across, 0f, Keys.Along);
+        move.y += (Keys.Held(Key.RollRight) ? 1f : 0f) - (Keys.Held(Key.RollLeft) ? 1f : 0f);
+        float speed = Keys.Held(Key.Boost) ? 200f : 50f;
         cam.transform.position += move * speed * Time.deltaTime;
         cam.fieldOfView = 60f;
     }
@@ -1827,8 +1894,8 @@ public class GameManager : MonoBehaviour
     void ToggleMap()
     {
         mapView = !mapView;
-        Cursor.lockState = mapView ? CursorLockMode.None : CursorLockMode.Locked;
-        Cursor.visible = mapView;
+        HoldMouse(!mapView);
+        if (!mapView) Web.Capture();
         if (mapView && surface != null) SurfaceMap.For(surface, currentPlanet).Recentre(true);
     }
 
@@ -1843,7 +1910,13 @@ public class GameManager : MonoBehaviour
             if (camMode != 3) FollowCamera(); // the free cam would fly off with the mouse
             return;
         }
-        if (Input.GetMouseButton(0))
+        if (Input.touchCount == 2)
+        {
+            Touch a = Input.GetTouch(0), b = Input.GetTouch(1);
+            float was = ((a.position - a.deltaPosition) - (b.position - b.deltaPosition)).magnitude, now = (a.position - b.position).magnitude;
+            if (was > 1f && now > 1f) mapDist *= was / now;
+        }
+        else if (Input.GetMouseButton(0))
         {
             mapYaw += Input.GetAxis("Mouse X") * 3f;
             mapPitch = Mathf.Clamp(mapPitch - Input.GetAxis("Mouse Y") * 3f, 10f, 85f);
@@ -1948,7 +2021,7 @@ public class GameManager : MonoBehaviour
     Vector3 mapCenter;
 
     // Free cam and the map both steal WASD/mouse from the ship.
-    public bool ShipInputSuspended => paused || mapView || camMode == 3 || InTransit || Foot != null;
+    public bool ShipInputSuspended => paused || mapView || camMode == 3 || InTransit || Foot != null || Lost;
 
     // Out of the ship (OnFoot): null while flying.
     public OnFoot Foot { get; private set; }
@@ -1978,6 +2051,11 @@ public class GameManager : MonoBehaviour
 
     void Panel(Rect r) => HudSkin.DrawPanel(r);
 
+    // Handed to everything that draws its own part of the HUD: made once, not every pass.
+    System.Action<Rect> panel;
+    System.Action<Vector3, string, Color, float> mapLabel;
+    System.Action<float, float, float, string, string> statRow;
+
     // Two-tone stat row: dim label on the left, bright value on the right.
     void StatRow(float x, float y, float w, string label, string value)
     {
@@ -1992,7 +2070,7 @@ public class GameManager : MonoBehaviour
     // HUD strings are built in Update at 10 Hz (RefreshHudText), never in
     // OnGUI: IMGUI runs twice a frame and every interpolation there is garbage.
     string hudScore = "0", hudTime = "0s", hudBlocks = "0", hudSpeed = "", hudAlt = "";
-    string hudHostiles = "0", hudAllies = "0", hudNav = "";
+    string hudHostiles = "0", hudAllies = "0", hudWing = "", hudNav = "";
     string hudLevel = "1", hudCredits = "0";
     float hudRefreshT;
 
@@ -2002,20 +2080,24 @@ public class GameManager : MonoBehaviour
         return Units.Distance(metres, currentPlanet == null && !Docking);
     }
 
-    // Close in on the carrier it is all metres and km/h again, as under a sky.
-    bool Docking => Carrier.Instance != null && PlayerShip != null &&
-                    (Carrier.Instance.transform.position - PlayerShip.transform.position).sqrMagnitude < 450f * 450f;
+    // Close in on the carrier, or over the sun, it is all metres and km/h again, as under a sky.
+    bool Docking => PlayerShip != null && (Sun.Near(PlayerShip.transform.position) || Carrier.Instance != null &&
+                    (Carrier.Instance.transform.position - PlayerShip.transform.position).sqrMagnitude < 450f * 450f);
 
     const float GateReach = 4000f; // gates further off than this stay off the HUD
-    string hudGate = "";
+    string hudGate = "", hudSun = "", hudParasol = "";
 
     void RefreshHudText()
     {
+        Colossus.Words(this);
+        FleetBattle.Words(this);
+        Sun.Words(PlayerShip);
         // Offered low and slow over a planet; the ship does the landing itself.
-        landNote = surface != null && Foot == null && PlayerShip != null && PlayerShip.Body != null && !InTransit &&
+        landNote = surface != null && Foot == null && !Race.On && PlayerShip != null && PlayerShip.Body != null && !InTransit &&
                    PlayerShip.transform.position.y - surface.Center.y - surface.HeightAt(PlayerShip.transform.position) < 90f &&
                    (PlayerShip.Body.isKinematic || PlayerShip.Body.velocity.sqrMagnitude < 45f * 45f) && Time.time - PlayerShip.LastHitTime > 4f // nobody sets down under fire
-            ? "L  —  LAND AND STEP OUT" : "";
+            ? Keys.Prompt(Key.Land, "LAND AND STEP OUT") : surface != null ? "" : PlayerShip == null || !PlayerShip.Big ? Boarding.Offer(this) :
+                PlayerShip.Anchored && PlayerShip.HasDeck && Foot == null && !InTransit ? Keys.Prompt(Key.Land, "WALK THE DECK") : "";
         hudScore = score.ToString();
         hudTime = playTime.ToString("0") + "s";
         hudBlocks = (PlayerShip != null ? PlayerShip.BlockCount : 0).ToString();
@@ -2025,8 +2107,11 @@ public class GameManager : MonoBehaviour
         hudAlt = currentPlanet != null && surface != null && PlayerShip != null
             ? Mathf.Max(0f, PlayerShip.transform.position.y - surface.Center.y
                             - surface.HeightAt(PlayerShip.transform.position)).ToString("0") + " m" : "";
+        WordLegs();
         hudHostiles = CountFaction(Faction.Enemy).ToString();
         hudAllies = CountFaction(Faction.Ally).ToString();
+        if (PlayerShip != null && PlayerShip.Wing != null && PlayerShip.Wing.Any) hudWing = PlayerShip.Wing.Text;
+        else hudWing = "";
         hudLevel = Progression.Level + (Progression.Level < Progression.MaxLevel
                  ? "  ·  " + Mathf.RoundToInt(Progression.Level01 * 100f) + "%" : "  ·  MAX");
         hudCredits = Progression.Credits.ToString();
@@ -2055,6 +2140,10 @@ public class GameManager : MonoBehaviour
                 ? (Carrier.Instance.transform.position - PlayerShip.transform.position).magnitude
                 : float.MaxValue;
             if (dc < bestD) { bestD = dc; best = "CARRIER"; }
+            float ds = Sun.Height(here);
+            hudSun = "THE SUN  " + DistanceText(Mathf.Max(0f, ds));
+            hudParasol = "PARASOL  " + DistanceText((Parasol.At - here).magnitude);
+            if (ds < bestD) { bestD = ds; best = "THE SUN"; }
             hudNav = best + "  " + DistanceText(Mathf.Max(0f, bestD));
         }
         else
@@ -2068,6 +2157,26 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    string hudLegs = ""; // the landing gear's chip; "" in space
+    Color legsColor;
+
+    void WordLegs()
+    {
+        hudLegs = "";
+        if (surface == null || PlayerShip == null || PlayerShip.Body == null || InTransit || Race.On) return;
+        float share = PlayerShip.LandingShare(currentPlanet.gravity);
+        string key = TouchControls.Enabled ? "" : "  " + Keys.Name(Key.Landing);
+        if (!PlayerShip.HasLanding) { hudLegs = "NO LANDING GEAR"; legsColor = HudSkin.Warn; }
+        else if (!PlayerShip.LandingOn) { hudLegs = "LANDING GEAR OFF" + key; legsColor = HudSkin.Dim; }
+        else if (share < 0.995f) { hudLegs = "GEAR ON  LIFT " + Mathf.FloorToInt(share * 100f) + "%" + key; legsColor = HudSkin.Amber; }
+        else { hudLegs = "LANDING GEAR ON" + key; legsColor = HudSkin.Good; }
+
+        // Said once, the first time it holds a pilot up, when nothing else is being said.
+        if (!PlayerShip.LandingDown || announceT > 0f || Foot != null || PlayerPrefs.GetInt("landing_told", 0) == 1) return;
+        PlayerPrefs.SetInt("landing_told", 1);
+        Announce("LANDING GEAR DOWN: IT HOLDS YOU UP\n" + (TouchControls.Enabled ? "TAP LEGS" : Keys.Name(Key.Landing).ToUpper()) + " TO FOLD IT AND FLY FASTER");
+    }
+
     void OnGUI()
     {
         BuildStyles();
@@ -2076,10 +2185,17 @@ public class GameManager : MonoBehaviour
         // GUI.matrix also remaps IMGUI event coordinates, so buttons still work.
         uiScale = TouchControls.Enabled
             ? Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height) / 480f)
-            : Web.Active ? Mathf.Max(0.6f, Screen.height / 800f) // windows, frames and retina: same layout in all
+            : Web.Active ? Mathf.Min(Mathf.Max(0.6f, Screen.height / 800f), Screen.width / 1000f) // windows, frames and retina: same layout in all, whole on a tall one too
             : Mathf.Max(1f, Screen.height / 1400f);
         GUI.matrix = Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
         float sw = Screen.width / uiScale, sh = Screen.height / uiScale;
+
+        if (TouchControls.Upright)
+        {
+            Panel(new Rect(20f, sh / 2 - 80f, sw - 40f, 160f));
+            GUI.Label(new Rect(40f, sh / 2 - 70f, sw - 80f, 140f), "TURN YOUR PHONE SIDEWAYS\n<size=17>If the picture doesn't turn with it, switch off the phone's rotation lock.</size>", sMed);
+            return;
+        }
 
         // Paused: the menu replaces the HUD, so nothing under it takes a click.
         if (paused) { GuiPause(sw, sh); return; }
@@ -2090,19 +2206,17 @@ public class GameManager : MonoBehaviour
             case State.Settings:    GuiSettings(sw, sh); break;
             case State.Story:       GuiStory(sw, sh); break;
             case State.Crew:        GuiCrew(sw, sh); break;
-            case State.Build:       GuiBuild(sw, sh); break;
+            case State.Build:       Shipyard.Draw(sw, sh, uiScale); break;
             case State.Playing:
                 if (InTransit) GuiTransit(sw, sh); else GuiPlaying(sw, sh);
                 break;
         }
 
-        if (state == State.Playing || state == State.Build)
-            TouchControls.Draw(uiScale, state == State.Playing && !mapView && !InTransit);
+        if (state == State.Playing) TouchControls.Draw(uiScale, !mapView && !InTransit);
 
         // A way out that needs no keyboard. In flight the cursor is locked on
         // desktop, so there the button is for touch and Esc does the job.
-        if (state == State.Build && !ShipPicker.Open && GUI.Button(new Rect(390, 10, 100, 36), "MENU", sBtn) ||
-            state == State.Playing && TouchControls.Enabled && !mapView &&
+        if (state == State.Playing && TouchControls.Enabled && !mapView &&
             GUI.Button(new Rect(sw - 340, 10, 80, 36), "MENU", sBtn))
         { SFX.Ui(SFX.Id.Click); SetPaused(true); return; }
 
@@ -2118,6 +2232,17 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    // A screen laid out round the middle: where it is too big to be seen whole
+    // (a phone), all of it is drawn smaller.
+    static void Whole(ref float sw, ref float sh, float wide, float tall)
+    {
+        float k = Mathf.Min(sw / wide, sh / tall);
+        if (k >= 1f) return;
+        GUI.matrix *= Matrix4x4.Scale(new Vector3(k, k, 1f));
+        sw /= k;
+        sh /= k;
+    }
+
     void GuiMenu(float sw, float sh)
     {
         titlePulse += Time.deltaTime;
@@ -2126,12 +2251,12 @@ public class GameManager : MonoBehaviour
 
         bool friends = WebTransport.Can;
         float more = friends ? 52f : 0f; // room for one more button
+        sh -= 20f + more; // the panel in the middle, which on a phone just fits
         Panel(new Rect(sw / 2 - 320, sh / 2 - 200, 640, 420 + more));
         GUI.Label(new Rect(sw / 2 - 300, sh / 2 - 186, 600, 80), "STARSHIP CRAFT", sTitle);
         // Accent rule under the title, then the one-line pitch.
-        GUI.color = new Color(0.45f, 0.95f, 1f, 0.35f);
-        GUI.DrawTexture(new Rect(sw / 2 - 120, sh / 2 - 108, 240, 1), Texture2D.whiteTexture);
-        GUI.color = Color.white;
+        // (Rounded, so the browser has that shader before the shipyard wants it.)
+        GUI.DrawTexture(new Rect(sw / 2 - 120, sh / 2 - 108, 240, 1), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0.45f, 0.95f, 1f, 0.35f), 0f, 0.5f);
         sMed.fontSize = 20;
         GUI.Label(new Rect(sw / 2 - 300, sh / 2 - 100, 600, 60),
             "Build a block ship. Balance your engines. Fly the war.", sMed);
@@ -2165,7 +2290,7 @@ public class GameManager : MonoBehaviour
         if (level <= 0) return;
         string unlocks = Progression.UnlocksAt(level);
         Announce("LEVEL " + level + (unlocks.Length > 0 ? "  —  " + unlocks + " UNLOCKED" : ""));
-        SFX.Ui(SFX.Id.Confirm, 0.9f, 1.1f);
+        SFX.Ui(SFX.Id.Level, 0.9f);
     }
 
     // ── Story mode: act on the left, its missions on the right ───────────────
@@ -2184,6 +2309,7 @@ public class GameManager : MonoBehaviour
     void GuiStory(float sw, float sh)
     {
         int unlocked = Campaign.Unlocked;
+        Whole(ref sw, ref sh, 950f, 620f);
         Panel(new Rect(sw / 2 - 470, sh / 2 - 290, 940, 600));
         GUI.Label(new Rect(sw / 2 - 450, sh / 2 - 276, 900, 50), "THE RESONANT WAR", sTitle);
 
@@ -2204,14 +2330,18 @@ public class GameManager : MonoBehaviour
             bool locked = StoryData.FirstIndexOfAct(a) > unlocked;
             var r = new Rect(sw / 2 - 450, ay, 300, 44);
             GUI.enabled = !locked;
-            if (GUI.Button(r, (a == storyAct ? "► " : "   ") + Roman(a + 1) + "  " + act.name, sBtn))
+            sBtn.alignment = TextAnchor.MiddleLeft; // the long names leave room for LOCKED
+            sBtn.fontSize = 18;
+            if (GUI.Button(r, (a == storyAct ? "► " : "") + Roman(a + 1) + "  " + act.name, sBtn))
             { SFX.Ui(SFX.Id.Click, 0.6f); storyAct = a; }
+            sBtn.alignment = TextAnchor.MiddleCenter;
+            sBtn.fontSize = 20;
             GUI.enabled = true;
             if (locked)
             {
                 sSmall.normal.textColor = new Color(1f, 0.6f, 0.3f, 0.8f);
                 sSmall.fontSize = 12;
-                GUI.Label(new Rect(r.xMax - 62, r.y + 1, 62, 20), "LOCKED", sSmall);
+                GUI.Label(new Rect(r.xMax - 62, r.y + 13, 62, 20), "LOCKED", sSmall);
                 sSmall.fontSize = 17;
                 sSmall.normal.textColor = new Color(0.45f, 0.95f, 1f);
             }
@@ -2235,6 +2365,19 @@ public class GameManager : MonoBehaviour
 
             GUI.enabled = !locked;
             var row = new Rect(sw / 2 - 120, my, 560, 40);
+            // Left half way through: the row goes on from there, and a button beside it starts over.
+            int reached = locked ? 0 : Campaign.Checkpoint(idx);
+            if (reached > 0)
+            {
+                row.width = 418;
+                if (GUI.Button(new Rect(row.xMax + 8, my, 134, 40), "RESTART", sBtn))
+                {
+                    SFX.Ui(SFX.Id.Click);
+                    if (Campaign.Instance != null) Campaign.Instance.Select(idx, true);
+                    EnterBuild(true);
+                    return;
+                }
+            }
             if (GUI.Button(row, "", sBtn))
             {
                 SFX.Ui(SFX.Id.Click);
@@ -2249,8 +2392,10 @@ public class GameManager : MonoBehaviour
                                           : new Color(0.55f, 0.95f, 1f);
             GUI.Label(new Rect(row.x + 12, row.y + 8, 90, 24), m.code, sSmall);
             GUI.Label(new Rect(row.x + 76, row.y + 8, 360, 24), m.title, sSmall);
-            GUI.Label(new Rect(row.x + 452, row.y + 8, 100, 24),
-                done ? "CLEARED" : locked ? "—" : m.minutes + " min", sSmall);
+            if (reached > 0) sSmall.normal.textColor = HudSkin.Amber;
+            GUI.Label(new Rect(reached > 0 ? row.xMax - 112 : row.x + 452, row.y + 8, 108, 24),
+                reached > 0 ? "STEP " + (reached + 1) + " / " + m.objectives.Length
+                : done ? "CLEARED" : locked ? "—" : m.minutes + " min", sSmall);
             sSmall.normal.textColor = new Color(0.45f, 0.95f, 1f);
             my += 46f;
         }
@@ -2283,8 +2428,21 @@ public class GameManager : MonoBehaviour
 
         if (GUI.Button(new Rect(sw / 2 - 450, sh / 2 + 262, 190, 44), "BACK", sBtn))
         { SFX.Ui(SFX.Id.Click); state = State.Menu; }
-        if (GUI.Button(new Rect(sw / 2 + 250, sh / 2 + 262, 190, 44), "RESET STORY", sBtn))
+        if (GUI.Button(new Rect(sw / 2 + 250, sh / 2 + 262, 190, 44), Asked(1) ? "SURE? CLICK AGAIN" : "RESET STORY", sBtn) && Sure(1))
         { SFX.Ui(SFX.Id.Click, 0.6f); Campaign.ResetProgress(); storyAct = 0; }
+    }
+
+    // Nothing is wiped on one click: the second has to come within a few seconds.
+    int asked;
+    float askedAt = -9f;
+    bool Asked(int what) => asked == what && Time.unscaledTime - askedAt < 4f;
+    bool Sure(int what)
+    {
+        if (Asked(what)) { asked = 0; return true; }
+        asked = what;
+        askedAt = Time.unscaledTime;
+        SFX.Ui(SFX.Id.Click);
+        return false;
     }
 
     static string Roman(int n)
@@ -2328,8 +2486,8 @@ public class GameManager : MonoBehaviour
                 PilotText(Progression.LevelFor(setIncoming.xp), setIncoming.missions) + "?", false);
         else if (code.Length == 0)
             RefreshSettingsText("Nothing to paste. Copy a save code first.", true);
-        else if (code.StartsWith(NetCodec.Prefix))
-            RefreshSettingsText("That's a ship code: paste it in the shipyard with V.", true);
+        else if (NetCodec.Decode(code) != null)
+            RefreshSettingsText("That's a ship code: paste it in the shipyard, under SHIPS.", true);
         else
             RefreshSettingsText("That isn't a whole save code. Nothing was changed.", true);
     }
@@ -2343,16 +2501,17 @@ public class GameManager : MonoBehaviour
         RefreshSettingsText("Save loaded: " + PilotText(Progression.Level, Campaign.Unlocked) + ".", false);
     }
 
-    // Phones give this screen only 480 units of height, so everything has to
-    // fit within 240 of the middle.
     void GuiSettings(float sw, float sh)
     {
         // Not drawn last frame: just opened, so drop any unanswered question.
         if (Time.frameCount - setFrame > 1) { setIncoming = null; RefreshSettingsText("", false); }
         setFrame = Time.frameCount;
+        if (Keys.Open) { Keys.Draw(sw, sh, panel, sTitle, sSmall); return; }
 
+        Whole(ref sw, ref sh, 650f, 496f);
         Panel(new Rect(sw / 2 - 320, sh / 2 - 246, 640, 492));
         GUI.Label(new Rect(sw / 2 - 300, sh / 2 - 243, 600, 50), "SETTINGS", sTitle);
+        if (!TouchControls.Enabled && GUI.Button(new Rect(sw / 2 + 180, sh / 2 - 236, 120, 36), "KEYS", sBtn)) { SFX.Ui(SFX.Id.Click); Keys.Open = true; }
 
         float y = sh / 2 - 190;
         GameSettings.asteroidCount = SliderRow(sw, ref y, "Asteroids", GameSettings.asteroidCount, 0, 30);
@@ -2361,10 +2520,15 @@ public class GameManager : MonoBehaviour
         GameSettings.allyCount     = SliderRow(sw, ref y, "Allied ships", GameSettings.allyCount, 0, 4);
         GameSettings.npcSkill      = SliderRowF(sw, ref y, "NPC speed / skill", GameSettings.npcSkill, 0.5f, 2f);
         GameSettings.mouseSens     = SliderRowF(sw, ref y, "Mouse sensitivity", GameSettings.mouseSens, 0.2f, 1.5f);
-        GameSettings.volume        = SliderRowF(sw, ref y, "Sound volume", GameSettings.volume, 0f, 1f);
-        GameSettings.invertY = GUI.Toggle(new Rect(sw / 2 - 20, y, 260, 26),
-            GameSettings.invertY, "  Invert mouse Y");
-        GameSettings.AutoAim = GUI.Toggle(new Rect(sw / 2 - 280, y, 250, 26), GameSettings.AutoAim, "  Auto-aim  (K in flight)");
+        // Two on one line: the screen has no height left on a phone.
+        GUI.Label(new Rect(sw / 2 - 280, y, 80, 26), "Sound", sSmall);
+        GameSettings.volume = GUI.HorizontalSlider(new Rect(sw / 2 - 205, y + 7, 175, 20), GameSettings.volume, 0f, 1f);
+        GUI.Label(new Rect(sw / 2 - 5, y, 60, 26), "Music", sSmall);
+        GameSettings.Music = GUI.HorizontalSlider(new Rect(sw / 2 + 65, y + 7, 155, 20), GameSettings.Music, 0f, 1f);
+        GUI.Label(new Rect(sw / 2 + 235, y, 60, 26), GameSettings.Music < 0.01f ? "off" : GameSettings.Music.ToString("0.#"), sSmall);
+        y += 32;
+        GameSettings.invertY = HudSkin.Check(new Rect(sw / 2 - 20, y, 260, 26), GameSettings.invertY, "Invert mouse Y");
+        GameSettings.AutoAim = HudSkin.Check(new Rect(sw / 2 - 280, y, 250, 26), GameSettings.AutoAim, "Auto-aim");
         y += 30;
 
         if (GUI.Button(new Rect(sw / 2 - 280, y, 170, 36), "EASY", sBtn))   GameSettings.ApplyEasy();
@@ -2406,13 +2570,17 @@ public class GameManager : MonoBehaviour
         GUI.Label(new Rect(sw / 2 - 90, y + 7, 180, 30), setProfile, sSmall);
         sSmall.normal.textColor = HudSkin.Cyan;
         // Not from the pause menu: it would strip parts off a ship in use.
-        if (!paused && GUI.Button(new Rect(sw / 2 + 90, y, 190, 40), "RESET PROFILE", sBtn))
+        if (!paused && GUI.Button(new Rect(sw / 2 + 90, y, 190, 40), Asked(2) ? "SURE? CLICK AGAIN" : "RESET PROFILE", sBtn) && Sure(2))
         {
             SFX.Ui(SFX.Id.Click, 0.6f);
+            if (ShipPicker.Unsaved(blueprint)) ShipShelf.Add("MY SHIP", blueprint);
             Progression.Reset();
-            // The live design can't keep parts a level-1 profile hasn't earned.
+            Campaign.ResetPilot();
+            // The live design can't keep parts a level-1 profile hasn't earned, or
+            // any that could be taken off again for credits.
             Progression.Sanitize(blueprint);
-            if (blueprint.Count(BlockType.Thruster) == 0) blueprint = DefaultPlayerBlueprint();
+            if (blueprint.Engines == 0 || Progression.CostOf(blueprint) > 0) blueprint = DefaultPlayerBlueprint();
+            SaveDesign();
             setIncoming = null;
             RefreshSettingsText("", false);
         }
@@ -2430,197 +2598,30 @@ public class GameManager : MonoBehaviour
         return v;
     }
 
-    string bField = "", bFieldBtn = "";
-    int bFieldCost;
-
-    void RefreshField()
+    public bool FitCore()
     {
-        int n = Progression.FieldLevel;
-        bField = "Mk " + n + "  ·  soaks " + Progression.FieldHits(n) + " hits";
-        bFieldCost = Progression.FieldCost(n);
-        bFieldBtn = bFieldCost > 0 ? "BUY  " + bFieldCost : "TOP MARK";
+        if (!Progression.UpgradeCore()) { SFX.Ui(SFX.Id.Deny, 0.8f); return false; }
+        if (PlayerShip != null) PlayerShip.FitField();
+        Shipyard.Stale(true); // the block on the stand is the new one
+        SFX.Ui(SFX.Id.Confirm, 0.9f);
+        return true;
     }
 
     // From the shipyard or a garage.
     public bool FitShield()
     {
-        if (!Progression.UpgradeField()) { Announce("NOT ENOUGH CREDITS"); SFX.Ui(SFX.Id.Click, 0.6f, 0.6f); return false; }
+        if (!Progression.UpgradeField()) { Announce("NOT ENOUGH CREDITS"); SFX.Ui(SFX.Id.Deny, 0.8f); return false; }
         if (PlayerShip != null) PlayerShip.FitField();
+        Shipyard.Stale();
         SFX.Ui(SFX.Id.Confirm, 0.9f);
-        buildStatsVersion = -1; // the wallet has changed
         return true;
-    }
-
-    void GuiBuild(float sw, float sh)
-    {
-        if (ShipPicker.Open) { ShipPicker.Draw(sw, sh, this); return; }
-
-        // Phones have their own controls and a short screen: no help block.
-        bool compact = TouchControls.Enabled;
-        Panel(new Rect(10, 10, 370, compact ? 354 : 460));
-        GUI.Label(new Rect(22, 14, 200, 22), "SHIPYARD", HudSkin.Heading);
-        HudSkin.Label.alignment = TextAnchor.UpperRight;
-        GUI.Label(new Rect(22, 14, 344, 22), bWallet, HudSkin.Label);
-        HudSkin.Label.alignment = TextAnchor.UpperLeft;
-        string[] names =
-        {
-            "1  Hull", "2  Thruster", "3  RCS jets", "4  Gun", "5  Armor",
-            "6  Cannon", "7  Shield", "8  Reactor", "9  Missiles",
-        };
-        string[] descs =
-        {
-            "Structure. Mk II: lighter alloy, 2 hits. Mk III: lattice alloy, 3 hits.",
-            "Pushes forward from where it sits; big ships need banks of them. Mk II 1.8×, Mk III 2.8× + BLINK (C).",
-            "Turning jets; every pod turns you faster, more so far from the centre of mass. Mk III adds FLIP (Z).",
-            "Forward cannon; more guns, faster combined fire. Mk III holds a CHARGED shot (hold RMB).",
-            "Plating that soaks 3 / 5 / 8 hits. Mk III detonates when it breaks. Raise ARMOR MODE (F) to tank.",
-            "Slow heavy mount: one bolt worth 2 / 3 / 4 hits every second or two, alongside your guns.",
-            "Projects a bubble that soaks 3 / 5 / 8 hits before your hull does, recharging when left alone.",
-            "More turbo pool (+15 / 30 / 50 s) and +12 / 25 / 40 % thrust for every engine aboard. Heavy.",
-            "Guided missiles (R): 4 / 6 / 8 hits, and they level buildings. Each launcher reloads itself.",
-        };
-        BlockType[] types =
-        {
-            BlockType.Hull, BlockType.Thruster, BlockType.Steering, BlockType.Gun, BlockType.Armor,
-            BlockType.Cannon, BlockType.Shield, BlockType.Reactor, BlockType.Missile,
-        };
-        int selIdx = 0;
-        for (int i = 0; i < types.Length; i++)
-        {
-            bool sel = builder != null && builder.Selected.type == types[i];
-            if (sel) selIdx = i;
-            int best = Progression.BestMk(types[i]);
-            var row = new Rect(22, 42 + i * 24, 344, 24);
-            string tail;
-            if (best == 0)
-                tail = "locked · Lv " + Progression.LevelOf(types[i], 1);
-            else if (sel)
-            {
-                int cost = Progression.CostOf(builder.Selected);
-                tail = ShipBlueprint.MarkName(builder.Selected.mk) + (cost > 0 ? " · " + cost + " cr" : " · free");
-            }
-            else tail = "";
-            sSmall.normal.textColor = best == 0 ? new Color(0.45f, 0.95f, 1f, 0.35f)
-                                    : sel ? Color.white : new Color(0.45f, 0.95f, 1f, 0.75f);
-            GUI.Label(row, (sel ? "► " : "   ") + names[i], sSmall);
-            HudSkin.Label.alignment = TextAnchor.UpperRight;
-            HudSkin.Label.normal.textColor = best == 0 ? new Color(0.45f, 0.95f, 1f, 0.35f)
-                                           : sel ? HudSkin.Amber : HudSkin.Dim;
-            GUI.Label(row, tail, HudSkin.Label);
-            HudSkin.Label.normal.textColor = HudSkin.Dim;
-            HudSkin.Label.alignment = TextAnchor.UpperLeft;
-            // Rows are tappable/clickable too (again on the selected row = tier step).
-            if (builder != null && GUI.Button(row, "", GUIStyle.none))
-            { SFX.Ui(SFX.Id.Click, 0.5f); builder.SelectFromUi(types[i]); }
-        }
-        sSmall.normal.textColor = new Color(0.8f, 0.9f, 1f, 0.9f);
-        GUI.Label(new Rect(22, 262, 344, 90), descs[selIdx], sSmall);
-        sSmall.normal.textColor = new Color(0.45f, 0.95f, 1f);
-        if (!compact)
-            GUI.Label(new Rect(22, 350, 350, 116),
-                "Same number / Tab — next tier\nLMB place  ·  RMB remove (refunds)\nWASD orbit  ·  Scroll zoom  ·  Esc menu\nC — copy ship code  ·  V — paste\nMk I is free; levels unlock the rest", sSmall);
-
-        // The shield every ship carries. Phones buy it at a garage: no room here.
-        if (!compact)
-        {
-            Panel(new Rect(10, 476, 370, 62));
-            GUI.Label(new Rect(22, 480, 230, 22), "BASIC SHIELD", HudSkin.Heading);
-            GUI.Label(new Rect(22, 504, 230, 24), bField, sSmall);
-            GUI.enabled = bFieldCost > 0 && Progression.Credits >= bFieldCost;
-            if (GUI.Button(new Rect(226, 488, 142, 38), bFieldBtn, sBtn)) FitShield();
-            GUI.enabled = true;
-        }
-
-        if (toastT > 0f)
-        {
-            sMed.normal.textColor = new Color(0.4f, 1f, 0.7f, Mathf.Clamp01(toastT));
-            GUI.Label(new Rect(sw / 2 - 300, sh - 158, 600, 34), builderToast, sMed);
-            sMed.normal.textColor = Color.white;
-        }
-
-        // Engineering readout: live stats + a balance verdict, so builders can
-        // see what the physics will do before they launch. The numbers are
-        // recomputed in Update only when the blueprint's Version changes.
-        Panel(new Rect(sw - 340, 10, 330, 150));
-        GUI.Label(new Rect(sw - 328, 14, 310, 22), "ENGINEERING", HudSkin.Heading);
-        StatRow(sw - 328, 38, 306, "MASS", bMass);
-        StatRow(sw - 328, 62, 306, "ACCEL", bAccel);
-        StatRow(sw - 328, 86, 306, "TURN · TURBO", bTurn);
-        if (bHasThrust)
-        {
-            sSmall.normal.textColor = bBalanced ? HudSkin.Good : HudSkin.Warn;
-            GUI.Label(new Rect(sw - 328, 112, 310, 44), bBalanced
-                ? "Thrust balanced — flies straight"
-                : "Thrust off-centre — ship will veer (align the markers)", sSmall);
-            sSmall.normal.textColor = HudSkin.Cyan;
-        }
-
-        // Guild contract board (Free Flight only): three jobs, take one and
-        // launch. A running contract shows here with an ABANDON button.
-        var camp = Campaign.Instance;
-        bool story = camp != null && camp.Active && !camp.IsContract;
-        if (!story)
-        {
-            float rowStep = compact ? 46f : 56f; // phones: fit above the bottom panel
-            Panel(new Rect(sw - 340, 170, 330, compact ? 182 : 212));
-            GUI.Label(new Rect(sw - 328, 174, 310, 22), "GUILD CONTRACTS", HudSkin.Heading);
-            if (camp != null && camp.Active && camp.IsContract)
-            {
-                sSmall.normal.textColor = HudSkin.Amber;
-                GUI.Label(new Rect(sw - 328, 198, 310, 48), "ACTIVE:  " + camp.Current.title, sSmall);
-                sSmall.normal.textColor = HudSkin.Cyan;
-                GUI.Label(new Rect(sw - 328, 246, 310, 60), camp.Current.brief, HudSkin.Label);
-                float ay = compact ? 306f : 326f;
-                if (GUI.Button(new Rect(sw - 328, ay, 150, 36), "ABANDON", sBtn))
-                { SFX.Ui(SFX.Id.Click, 0.6f); Contracts.Replace(camp.Current, Progression.Level); camp.Stop(); }
-                GUI.Label(new Rect(sw - 170, ay + 6f, 150, 24), "Enter — launch", HudSkin.Label);
-            }
-            else
-            {
-                float ry = 198;
-                if (Crew.On) GUI.Label(new Rect(sw - 328, ry + 2, 312, 40), "Contracts are for one pilot.", HudSkin.Label);
-                for (int i = 0; !Crew.On && i < Contracts.Board.Count && i < Contracts.Slots; i++)
-                {
-                    var c = Contracts.Board[i];
-                    sSmall.normal.textColor = Color.white;
-                    sSmall.fontSize = 14; // the longest place names still fit on one line
-                    GUI.Label(new Rect(sw - 328, ry + 2, 312, 24), c.title, sSmall);
-                    sSmall.fontSize = 17;
-                    GUI.Label(new Rect(sw - 328, ry + 21, 230, 26),
-                        (Progression.MissionCredits(c.minutes) + c.bonusCredits) + " cr  ·  " +
-                        Progression.MissionXp(c.minutes) + " xp  ·  ~" + c.minutes + " min", HudSkin.Label);
-                    sSmall.normal.textColor = HudSkin.Cyan;
-                    if (camp != null && GUI.Button(new Rect(sw - 96, ry + 21, 80, compact ? 24 : 30), "TAKE", sBtn))
-                    { SFX.Ui(SFX.Id.Confirm, 0.7f); camp.StartContract(c); buildStatsVersion = -1; }
-                    ry += rowStep;
-                }
-            }
-        }
-
-        Panel(new Rect(10, sh - 120, 560, 110));
-        GUI.Label(new Rect(22, sh - 112, 540, 26), bBlocks, sSmall);
-        sSmall.normal.textColor = bRecOk ? HudSkin.Good : HudSkin.Warn;
-        GUI.Label(new Rect(22, sh - 88, 540, 26), bPower, sSmall);
-        sSmall.normal.textColor = new Color(0.45f, 0.95f, 1f);
-        sSmall.normal.textColor = ReadyToLaunch() ? new Color(0.4f, 1f, 0.6f) : new Color(1f, 0.6f, 0.3f);
-        GUI.Label(new Rect(22, sh - 60, 540, 26),
-            ReadyToLaunch() ? "Press ENTER to launch" : launchBlock, sSmall);
-        sSmall.normal.textColor = new Color(0.45f, 0.95f, 1f);
-        GUI.Label(new Rect(22, sh - 36, 540, 24),
-            "Tip: keep thrust symmetric around the center of mass", sSmall);
-
-        GUI.enabled = ReadyToLaunch();
-        if (GUI.Button(new Rect(sw - 200, sh - 80, 186, 56), "LAUNCH ►", sBtn))
-        { SFX.Ui(SFX.Id.Click); Launch(); }
-        GUI.enabled = true;
-
-        if (GUI.Button(new Rect(390, 52, 100, 36), "SHIPS", sBtn))
-        { SFX.Ui(SFX.Id.Click); ShipPicker.Show(blueprint); }
     }
 
     void GuiPlaying(float sw, float sh)
     {
+        if (Lost) { GuiLost(sw, sh); return; }
         if (mapView) { GuiMap(sw, sh); return; }
+        Boarding.Shade(sw, sh);
 
         // Vignette under everything: a quiet frame normally, red when hit,
         // deeper and cooler under turbo. dmgT/TurboActive are read only.
@@ -2638,11 +2639,13 @@ public class GameManager : MonoBehaviour
         {
             GuiFoot(sw, sh);
             if (Campaign.Instance != null)
-                Campaign.Instance.DrawHud(sw, sh, sSmall, sMed, Panel, uiScale, cam);
+                Campaign.Instance.DrawHud(sw, sh, sSmall, sMed, panel, uiScale, cam);
             GuiJob(sw, sh);
             if (Foot.Outside && PlayerShip != null)
                 MapLabel(PlayerShip.transform.position + Vector3.up * 5f, "SHIP", new Color(0.45f, 0.95f, 1f), -30f);
             DrawRadar(sw, sh);
+            GuiLode();
+            Gather.Draw(sw, sh, panel);
             DrawHelp(sh);
             GuiClickToSteer(sw, sh);
             return;
@@ -2659,22 +2662,29 @@ public class GameManager : MonoBehaviour
         if (inWorld) { StatRow(22, 132, 226, "ALT", hudAlt); py = 156; }
         StatRow(22, py, 226, "LEVEL", hudLevel);
         StatRow(22, py + 24, 226, "CREDITS", hudCredits);
-        if (PlayerShip != null && (PlayerShip.Anchored || PlayerShip.ArmorMode))
+        if (PlayerShip != null && (PlayerShip.Anchored || PlayerShip.ArmorMode || hudLegs.Length > 0))
         {
             // Mode chips sit beside the panel, clear of the objective card below it.
             float chipX = 272;
-            if (PlayerShip.Anchored) Chip(ref chipX, 16, "ANCHORED  G", HudSkin.Amber);
-            if (PlayerShip.ArmorMode) Chip(ref chipX, 16, "ARMOR UP  F", HudSkin.Good);
+            if (hudLegs.Length > 0) Chip(ref chipX, 16, hudLegs, legsColor, 206f);
+            if (PlayerShip.Anchored)
+            {
+                if (PlayerShip.DomeMax > 0f) HudSkin.DrawBar(new Rect(chipX, 46f, 150f, 6f), PlayerShip.Dome01, new Color(0.7f, 0.95f, 1f));
+                Chip(ref chipX, 16, Keys.Prompt(Key.Anchor, "ANCHORED", "  "), HudSkin.Amber);
+            }
+            if (PlayerShip.ArmorMode) Chip(ref chipX, 16, Keys.Prompt(Key.Armor, "ARMOR UP", "  "), HudSkin.Good);
         }
 
-        Panel(new Rect(sw - 250, 10, 240, 88));
+        float wingH = hudWing.Length > 0 ? 24f : 0f;
+        Panel(new Rect(sw - 250, 10, 240, 88 + wingH));
         GUI.Label(new Rect(sw - 238, 14, 220, 22), "CONTACTS", HudSkin.Heading);
         HudSkin.Value.normal.textColor = new Color(1f, 0.45f, 0.4f);
         StatRow(sw - 238, 36, 216, "HOSTILES", hudHostiles);
         HudSkin.Value.normal.textColor = HudSkin.Good;
         StatRow(sw - 238, 60, 216, "ALLIES", hudAllies);
+        if (wingH > 0f) StatRow(sw - 238, 84, 216, "HANGAR", hudWing);
         HudSkin.Value.normal.textColor = Color.white;
-        float crewH = GuiCrewList(sw - 250, 106);
+        float crewH = wingH + GuiCrewList(sw - 250, 106 + wingH);
         if (Crew.On) { labelColor = HudSkin.Label.normal.textColor; Crew.Instance.Tags(DrawTag); }
 
         // Kill streak: multiplier and the time left to extend it.
@@ -2746,30 +2756,52 @@ public class GameManager : MonoBehaviour
         }
 
         DrawLeadReticle(sw, sh);
+        Colossus.Draw(sw, sh, uiScale, cam, panel, mapLabel);
+        FleetBattle.Draw(sw, sh, uiScale, cam, panel, mapLabel);
+        if (currentPlanet == null)
+        {
+            Sun.Draw(sw, panel, statRow);
+            if (Parasol.InSight(PlayerShip)) MapLabel(Parasol.Mark, hudParasol, Parasol.Tint, -30f);
+            if (Parasol.Prompt.Length > 0)
+            {
+                if (TouchControls.Enabled) { if (GUI.Button(new Rect(sw / 2 - 160, sh / 2 + 60, 320, 44), "DOCK FOR REPAIRS", sBtn)) Parasol.AskDock(); }
+                else
+                {
+                    Panel(new Rect(sw / 2 - 190, sh / 2 + 60, 380, 38));
+                    GUI.Label(new Rect(sw / 2 - 190, sh / 2 + 60, 380, 38), Parasol.Prompt, sMed);
+                }
+            }
+        }
+        Boarding.Draw(sh, uiScale, cam);
+        Vector3 job;
+        if (Teamwork.Range.Length > 0 && Teamwork.Mark(out job)) MapLabel(job, Teamwork.Range, HudSkin.Amber);
 
-        DrawTurboBar(sw, sh);
+        DrawTurboBar(TouchControls.Enabled ? Mathf.Max(sw, 960f) : sw, sh); // clear of the radar in a phone's left corner
         DrawAbilityBar(sw, sh);
         DrawMissileWarning(sw, sh);
         if (Carrier.Instance != null && Carrier.Instance.CanRefit(PlayerShip))
         {
             if (GUI.Button(new Rect(sw / 2 - 160, sh / 2 + 60, 320, 44),
-                TouchControls.Enabled ? "REFIT AT THE HANGAR" : "E  —  REFIT AT THE HANGAR", sBtn))
+                Keys.Prompt(Key.Use, "REFIT AT THE HANGAR"), sBtn))
             { SFX.Ui(SFX.Id.Click); EnterBuild(false); }
         }
 
         if (Campaign.Instance != null)
-            Campaign.Instance.DrawHud(sw, sh, sSmall, sMed, Panel, uiScale, cam);
+            Campaign.Instance.DrawHud(sw, sh, sSmall, sMed, panel, uiScale, cam);
 
         GuiJob(sw, sh);
-        if (nearGate != null)
+        if (surface != null && surface.Race != null) surface.Race.Draw(sw, sh, uiScale, cam, panel, mapLabel);
+        if (nearGate != null && !Race.On)
             MapLabel(nearGate.transform.position + cam.transform.up * nearGate.Radius * 1.2f, hudGate, Gate.Tint, -30f);
         DrawRadar(sw, sh);
+        GuiLode();
+        Gather.Draw(sw, sh, panel);
         DrawHelp(sh);
         if (PlayerStranded) GuiStranded(sw, sh);
         if (landNote.Length > 0 && !PlayerStranded)
         {
             if (TouchControls.Enabled)
-            { if (GUI.Button(new Rect(sw / 2 - 110, sh * 0.16f, 220, 42), "LAND", sBtn)) StepOut(); }
+            { if (GUI.Button(new Rect(sw / 2 - 110, sh * 0.16f, 220, 42), surface != null ? "LAND" : "DOCK", sBtn)) StepOut(); }
             else
             {
                 sSmall.alignment = TextAnchor.UpperCenter;
@@ -2778,6 +2810,15 @@ public class GameManager : MonoBehaviour
             }
         }
         GuiClickToSteer(sw, sh);
+    }
+
+    // The outcrop you are nearly at, by name.
+    void GuiLode()
+    {
+        var l = surface != null && surface.Lodes != null && !Race.On ? surface.Lodes.Close : null;
+        if (l == null || l.go == null || surface.Lodes.CloseBy > 320f) return;
+        var kind = Loot.Lodes[(int)l.form];
+        MapLabel(l.go.transform.position + Vector3.up * 8f * l.size, kind.name, Lodes.Tint(l), -28f);
     }
 
     void GuiClickToSteer(float sw, float sh)
@@ -2844,7 +2885,7 @@ public class GameManager : MonoBehaviour
     float lockedT, beepT;
     Missile chaser;
     float chaserFar;
-    string warnText = "", missileText = "", flareText = "";
+    string warnText = "", missileText = "", flareText = "", dodgeText = "";
     int warnKey = -1, stockKey = -1;
 
     public void OnLocked() { lockedT = 0.3f; }
@@ -2860,9 +2901,9 @@ public class GameManager : MonoBehaviour
         if (chaser != null && beepT <= 0f)
         {
             beepT = Mathf.Lerp(0.09f, 0.45f, chaserFar / 350f);
-            SFX.Ui(SFX.Id.Click, 0.9f, 2.4f);
+            SFX.Ui(SFX.Id.Alert, 0.8f);
         }
-        else if (chaser == null && lockedT > 0f && beepT <= 0f) { beepT = 0.6f; SFX.Ui(SFX.Id.Click, 0.6f, 1.5f); }
+        else if (chaser == null && lockedT > 0f && beepT <= 0f) { beepT = 0.6f; SFX.Ui(SFX.Id.Alert, 0.4f, 0.67f); }
 
         int key = chaser != null ? 10 + Mathf.RoundToInt(chaserFar / 10f) : lockedT > 0f ? 1 : 0;
         if (key != warnKey)
@@ -2870,25 +2911,27 @@ public class GameManager : MonoBehaviour
             warnKey = key;
             warnText = key >= 10 ? "MISSILE  " + (key - 10) * 10 + " m" : key == 1 ? "THEY ARE LOCKING ON" : "";
         }
-        int stock = ship.Flares * 10000 + ship.MissilesReady * 100 + ship.LauncherCount;
+        int stock = Keys.Version * 1000000 + ship.Flares * 10000 + ship.MissilesReady * 100 + ship.LauncherCount;
         if (stock != stockKey)
         {
             stockKey = stock;
-            flareText = "FLARES  B   " + ship.Flares;
-            missileText = "MISSILES  R   " + ship.MissilesReady + " / " + ship.LauncherCount;
+            dodgeText = Keys.Name(Key.Flares, "FLR") + " for flares, or turn hard";
+            flareText = "FLARES  " + Keys.Name(Key.Flares) + "   " + ship.Flares;
+            missileText = "MISSILES  " + Keys.Name(Key.Missile) + "   " + ship.MissilesReady + " / " + ship.LauncherCount;
+            TouchControls.Stock("FLR " + ship.Flares, ship.HasMissiles ? "MSL " + ship.MissilesReady : "MSL");
         }
     }
 
     void DrawMissileWarning(float sw, float sh)
     {
         if (PlayerShip == null) return;
-        // What is left, beside the shields.
+        // What is left, beside the shields. On a phone the buttons themselves say.
         var st = HudSkin.Label;
         st.alignment = TextAnchor.UpperRight;
         float x = sw / 2f - 422f, y = sh - 42f;
         st.normal.textColor = PlayerShip.Flares > 0 ? HudSkin.Dim : HudSkin.Warn;
-        GUI.Label(new Rect(x, y, 160f, 22f), flareText, st);
-        if (PlayerShip.HasMissiles)
+        if (!TouchControls.Enabled) GUI.Label(new Rect(x, y, 160f, 22f), flareText, st);
+        if (PlayerShip.HasMissiles && !TouchControls.Enabled)
         {
             st.normal.textColor = PlayerShip.MissilesReady > 0 ? HudSkin.Good : HudSkin.Dim;
             GUI.Label(new Rect(x, y - 20f, 160f, 22f), missileText, st);
@@ -2922,11 +2965,11 @@ public class GameManager : MonoBehaviour
         sMed.normal.textColor = Color.white;
         if (!real) return;
         sSmall.alignment = TextAnchor.UpperCenter;
-        GUI.Label(new Rect(cx - 220f, cy - 160f, 440f, 24f), PlayerShip.Flares > 0 ? (TouchControls.Enabled ? "FLR, or turn hard" : "B for flares, or turn hard") : "No flares: turn hard across it", sSmall);
+        GUI.Label(new Rect(cx - 220f, cy - 160f, 440f, 24f), PlayerShip.Flares > 0 ? (TouchControls.Enabled ? "FLR, or turn hard" : dodgeText) : "No flares: turn hard across it", sSmall);
         sSmall.alignment = TextAnchor.UpperLeft;
     }
 
-    static void Corners(float x, float y, float r, Color col)
+    public static void Corners(float x, float y, float r, Color col)
     {
         GUI.color = col;
         float arm = r * 0.45f;
@@ -2940,9 +2983,9 @@ public class GameManager : MonoBehaviour
     }
 
     // A small rounded status chip (mode indicators under the flight panel).
-    void Chip(ref float x, float y, string text, Color col)
+    void Chip(ref float x, float y, string text, Color col, float w = 150f)
     {
-        float w = 150f, h = 26f;
+        const float h = 26f;
         GUI.color = new Color(col.r, col.g, col.b, 0.18f);
         GUI.DrawTexture(new Rect(x, y, w, h), HudSkin.Bar, ScaleMode.StretchToFill, true, 0f,
                         GUI.color, Vector4.zero, Vector4.one * 6f);
@@ -2968,7 +3011,7 @@ public class GameManager : MonoBehaviour
         var st = HudSkin.Label;
         st.alignment = TextAnchor.UpperCenter;
         st.normal.textColor = PlayerShip.TurboActive ? fill : HudSkin.Dim;
-        GUI.Label(new Rect(x, y - 24, w, 22), PlayerShip.TurboActive ? "TURBO" : "TURBO  T", st);
+        GUI.Label(new Rect(x, y - 24, w, 22), PlayerShip.TurboActive ? "TURBO" : Keys.Prompt(Key.Turbo, "TURBO"), st);
         // Shields, left of the turbo bar: the basic one, and the projectors' pool
         // above it when there are any. They go from the top down.
         if (PlayerShip.FieldMax > 0f || PlayerShip.ShieldMax > 0f)
@@ -2990,16 +3033,41 @@ public class GameManager : MonoBehaviour
     {
         var ship = PlayerShip;
         if (ship == null) return;
-        if (!ship.HasBlink && !ship.HasFlip && !ship.HasCharge) return;
+        if (ship.Gear != null && ship.Gear.Any) DrawGear(ship.Gear, sw, sh);
+        if (!ship.HasBlink && !ship.HasFlip && !ship.HasCharge && !ship.HasDodge) return;
 
         float x = sw / 2f + 128f, y = sh - 34f;
-        if (ship.HasBlink) { AbilityPip(ref x, y, "C", ship.BlinkReady01, new Color(0.78f, 0.45f, 1f)); }
-        if (ship.HasFlip)  { AbilityPip(ref x, y, "Z", ship.FlipReady01, new Color(1f, 0.72f, 0.25f)); }
+        if (ship.HasBlink) { AbilityPip(ref x, y, Keys.Name(Key.Blink, "BLNK"), ship.BlinkReady01, new Color(0.78f, 0.45f, 1f)); }
+        if (ship.HasDodge) { AbilityPip(ref x, y, TouchControls.Enabled ? "SIDE" : SideKeys(), ship.DodgeReady01, new Color(0.4f, 0.95f, 0.8f)); }
+        if (ship.HasFlip)  { AbilityPip(ref x, y, Keys.Name(Key.Flip, "FLIP"), ship.FlipReady01, new Color(1f, 0.72f, 0.25f)); }
         if (ship.HasCharge)
         {
             float c = ship.Charge01;
-            AbilityPip(ref x, y, "V", c, c >= 1f ? Color.white : new Color(1f, 0.55f, 0.2f));
+            AbilityPip(ref x, y, Keys.Name(Key.Charge, "CHG"), c, c >= 1f ? Color.white : new Color(1f, 0.55f, 0.2f));
         }
+    }
+
+    // The tools aboard, in the middle just above the bars.
+    void DrawGear(Gear g, float sw, float sh)
+    {
+        const float w = 92f, step = 100f;
+        int n = 0;
+        for (int i = 0; i < Gear.Kinds; i++) if (g.Has(i)) n++;
+        float x = sw / 2f - (n * step - 8f) / 2f, y = sh - 74f;
+        var st = HudSkin.Label;
+        st.alignment = TextAnchor.UpperCenter;
+        for (int i = 0; i < Gear.Kinds; i++)
+        {
+            if (!g.Has(i)) continue;
+            float full = g.Ready01(i);
+            Color c = Gear.Tint((Gear.Kind)i);
+            HudSkin.DrawBar(new Rect(x, y, w, 7f), full, full >= 1f || g.Busy(i) ? c : c * 0.55f);
+            st.normal.textColor = g.Busy(i) ? Color.white : full >= 1f ? c : HudSkin.Dim;
+            GUI.Label(new Rect(x - 4f, y - 24f, w + 8f, 24f), Keys.Prompt(Key.Laser + i, Gear.Labels[i], "  "), st);
+            x += step;
+        }
+        st.normal.textColor = HudSkin.Dim;
+        st.alignment = TextAnchor.UpperLeft;
     }
 
     void AbilityPip(ref float x, float y, string key, float fill, Color col)
@@ -3009,7 +3077,7 @@ public class GameManager : MonoBehaviour
         var st = HudSkin.Value;
         st.alignment = TextAnchor.UpperCenter;
         st.normal.textColor = fill >= 1f ? col : HudSkin.Dim;
-        GUI.Label(new Rect(x, y - 23f, w, 20f), key, st);
+        HudSkin.OneLine(new Rect(x - 3f, y - 23f, w + 6f, 20f), key, st);
         st.normal.textColor = Color.white;
         st.alignment = TextAnchor.UpperLeft;
         x += w + 8f;
@@ -3022,9 +3090,10 @@ public class GameManager : MonoBehaviour
     void DrawRadar(float sw, float sh)
     {
         if (PlayerShip == null) return;
-        const float R = 112f, range = 260f;
+        const float range = 260f;
+        float R = TouchControls.Enabled ? 96f : 112f; // a phone has the flight panel right above
         // On touch the right corner belongs to the fire and ability buttons.
-        Vector2 c = new Vector2(TouchControls.Enabled ? 142f : sw - 142f, sh - 142f);
+        Vector2 c = new Vector2(TouchControls.Enabled ? R + 16f : sw - 142f, sh - R - (TouchControls.Enabled ? 16f : 30f));
 
         radarRect = new Rect(c.x - R - 10, c.y - R - 10, (R + 10) * 2, (R + 10) * 2);
         GUI.DrawTexture(radarRect, radarTex);
@@ -3066,12 +3135,20 @@ public class GameManager : MonoBehaviour
                 Vector2 pp = RadarPoint(poi.pos, range, R, out bool poiFar);
                 Blip(c, pp, new Color(0.7f, 0.75f, 0.8f), poiFar ? 6f : 8f, 0.5f);
             }
+            Vector2 up = RadarPoint(Sun.Centre, range, R, out bool sunFar);
+            Blip(c, up, Sun.Tint, sunFar ? 11f : 14f, 1f);
+            if (Parasol.InSight(PlayerShip))
+                Blip(c, RadarPoint(Parasol.At, range, R, out bool homeFar), Parasol.Tint, homeFar ? 8f : 11f, 1f);
             if (Carrier.Instance != null)
             {
                 Vector2 cp = RadarPoint(Carrier.Instance.transform.position, range, R, out bool carFar);
                 Blip(c, cp, new Color(0.3f, 0.9f, 1f), carFar ? 8f : 11f, 0.95f);
             }
         }
+
+        Vector3 fleetAt;
+        if (currentPlanet == null && FleetBattle.Marker(out fleetAt))
+            Blip(c, RadarPoint(fleetAt, range, R, out bool fleetFar), new Color(1f, 0.3f, 0.2f), fleetFar ? 10f : 14f, 1f);
 
         // Gates: violet, on the radar whenever one is in reach.
         if (nearGate != null)
@@ -3094,6 +3171,26 @@ public class GameManager : MonoBehaviour
             {
                 Vector2 lp = RadarPoint(l.transform.position, range, R, out bool rockFar);
                 if (!rockFar) Blip(c, lp, new Color(0.75f, 0.7f, 0.6f), 6f, 0.8f);
+            }
+
+        // Outcrops, in the colour of what is in them; the nearest pinned to the rim.
+        if (surface != null && surface.Lodes != null)
+            foreach (var l in surface.Lodes.Shown)
+            {
+                if (l.Bare) continue;
+                Vector2 rp = RadarPoint(l.go.transform.position, range, R, out bool lodeFar);
+                if (!lodeFar || l == surface.Lodes.Close) Blip(c, rp, Lodes.Tint(l), lodeFar ? 5f : 7f, lodeFar ? 0.7f : 1f);
+            }
+
+        Vector3 beast;
+        if (Colossus.Marker(out beast))
+            Blip(c, RadarPoint(beast, range, R, out bool beastFar), new Color(1f, 0.4f, 0.15f), beastFar ? 10f : 15f, 1f);
+        if (surface != null && surface.Race != null)
+            for (int i = 0; i < surface.Race.Blips; i++)
+            {
+                float size;
+                Vector2 rp = RadarPoint(surface.Race.BlipAt(i, out size), range, R, out bool ringFar);
+                Blip(c, rp, Race.Tint, size, ringFar ? 0.7f : 1f);
             }
 
         if (surface != null && surface.Jobs != null)
@@ -3144,7 +3241,7 @@ public class GameManager : MonoBehaviour
         sSmall.normal.textColor = new Color(0.45f, 0.95f, 1f, 0.9f);
         GUI.Label(new Rect(c.x - 130, c.y - R - 38, 260, 26), hudNav, sSmall);
         sSmall.normal.textColor = new Color(0.45f, 0.95f, 1f, 0.6f);
-        if (!TouchControls.Enabled) GUI.Label(new Rect(c.x - 80, c.y + R - 40, 160, 26), "M — map", sSmall);
+        if (!TouchControls.Enabled) GUI.Label(new Rect(c.x - 80, c.y + R - 40, 160, 26), Keys.Prompt(Key.Map, "map"), sSmall);
         sSmall.normal.textColor = new Color(0.45f, 0.95f, 1f);
         sSmall.alignment = TextAnchor.UpperLeft;
     }
@@ -3205,7 +3302,8 @@ public class GameManager : MonoBehaviour
         }
         Panel(new Rect(10, 10, 360, 66));
         GUI.Label(new Rect(22, 16, 340, 26), "SYSTEM MAP", sSmall);
-        GUI.Label(new Rect(22, 40, 340, 26), "Drag — orbit · Scroll — zoom · M — close", sSmall);
+        GUI.Label(new Rect(22, 40, 340, 26), TouchControls.Enabled ? "Drag — orbit  ·  Pinch — zoom" : "Drag — orbit · Scroll — zoom · Esc — close", sSmall);
+        if (GUI.Button(new Rect(sw - 160, 10, 150, 40), "CLOSE", sBtn)) { SFX.Ui(SFX.Id.Click); ToggleMap(); return; }
 
         if (currentPlanet == null)
         {
@@ -3215,6 +3313,9 @@ public class GameManager : MonoBehaviour
                 MapLabel(poi.pos, poi.name, new Color(0.7f, 0.75f, 0.8f));
             if (Carrier.Instance != null)
                 MapLabel(Carrier.Instance.transform.position, "CARRIER", new Color(0.3f, 0.9f, 1f));
+            MapLabel(Sun.Centre, hudSun, Sun.Tint);
+            Vector3 fleetAt;
+            if (FleetBattle.Marker(out fleetAt)) MapLabel(fleetAt, "LEGION WARSHIP", new Color(1f, 0.4f, 0.3f));
         }
         if (PlayerShip != null)
             MapLabel(PlayerShip.transform.position, "YOU", Color.white, -32f); // above, clear of the place you're at
@@ -3241,59 +3342,83 @@ public class GameManager : MonoBehaviour
         if (TouchControls.Enabled) return; // it lists keys
         Panel(new Rect(10, sh - 42, 220, 32));
         GUI.Label(new Rect(22, sh - 37, 210, 26),
-            showHelp ? "H  —  hide controls" : "H  —  show controls", sSmall);
+            showHelp ? Keys.Prompt(Key.Help, "hide controls") : Keys.Prompt(Key.Help, "show controls"), sSmall);
 
         if (!showHelp) return;
-        if (Foot != null)
-        {
-            Panel(new Rect(10, sh - 312, 320, 262));
-            GUI.Label(new Rect(22, sh - 302, 300, 246),
-                "W A S D — walk      Mouse — look\n" +
-                "Shift — run\n" +
-                "Space — jump; hold: jetpack\n" +
-                "LMB — stunner\n" +
-                "F — speeder bike, on and off\n" +
-                "E — talk, or board your ship\n" +
-                "R — call the ship to you\n" +
-                "M — map\n" +
-                "Esc — pause menu", sSmall);
-            return;
-        }
-        Panel(new Rect(10, sh - 726, 320, 676));
-        GUI.Label(new Rect(22, sh - 716, 300, 660),
-            "W / S — throttle\n" +
-            "Mouse or A / D — turn\n" +
-            "Q / E — roll\n" +
-            "Shift — boost      X — brake\n" +
-            "T — turbo (drains the heat bar;\n" +
-            "     better engines last longer)\n" +
-            "G — anchor: lock dead still\n" +
-            "F — armor mode: plating soaks\n" +
-            "     all hits until it breaks\n" +
-            "Space / LMB — fire\n" +
-            "K — auto-aim on / off\n" +
-            "R / middle button — missile\n" +
-            "B — flares: shake a missile off\n" +
-            "RMB / V — hold: charged shot\n" +
-            "     (needs a Gun Mk III)\n" +
-            "C — blink jump (Thruster Mk III)\n" +
-            "Z — 180 flip (RCS Mk III)\n" +
-            "1 / 2 / 3 — chase / rear / free cam\n" +
-            "M — map\n" +
-            "Esc — pause menu: every screen\n" +
-            "Tab — hail a nearby ship or post\n" +
-            "Y / N — answer when asked\n" +
-            "Amber pods — fly through: repairs\n" +
-            "     a lost block, or pays credits\n\n" +
-            "Radar: top = your nose. Rim blips =\n" +
-            "far away. Colored dots = planets,\n" +
-            "cyan = carrier, gray = rock fields.\n" +
-            "Violet rings — jump gates: fly\n" +
-            "     through, pick any world\n" +
-            "Fly into a planet's cloud shell to\n" +
-            "enter its world; climb back above\n" +
-            "the clouds to leave. Surfaces loop\n" +
-            "around. L — land and step out.", sSmall);
+        WriteHelp(Foot != null);
+        const float wide = 300f;
+        float tall = Mathf.Max(helpTall.x, helpTall.y), top = sh - 60f - tall;
+        Panel(new Rect(10, top - 10f, helpMore.Length > 0 ? wide * 2f + 34f : wide + 20f, tall + 20f));
+        GUI.Label(new Rect(22, top, wide, tall), helpText, sSmall);
+        if (helpMore.Length > 0) GUI.Label(new Rect(22 + wide + 12f, top, wide, tall), helpMore, sSmall);
+    }
+
+    string sideKeys;
+    int sideVersion = -1;
+    string SideKeys()
+    {
+        if (sideVersion != Keys.Version) { sideVersion = Keys.Version; sideKeys = Keys.Name(Key.Left) + "·" + Keys.Name(Key.Right); }
+        return sideKeys;
+    }
+
+    string helpText = "", helpMore = ""; // two columns, or one on foot
+    Vector2 helpTall;
+    int helpKey = -1;
+
+    // Written when the panel opens or the keys change, not every frame.
+    void WriteHelp(bool walking)
+    {
+        int key = Keys.Version * 2 + (walking ? 1 : 0);
+        if (key == helpKey) return;
+        helpKey = key;
+        System.Func<Key, string> k = Keys.Name;
+        string move = k(Key.Ahead) + " " + k(Key.Left) + " " + k(Key.Back) + " " + k(Key.Right);
+        helpText = walking
+            ? move + " — walk      Mouse — look\n" +
+              k(Key.Run) + " — run\n" +
+              k(Key.Jump) + " — jump; hold: jetpack\n" +
+              k(Key.Stun) + " — stunner\n" +
+              k(Key.Bike) + " — speeder bike, on and off\n" +
+              k(Key.Use) + " — talk, or board your ship\n" +
+              k(Key.Call) + " — call the ship to you\n" +
+              k(Key.Map) + " — map\n" +
+              "Esc — pause menu"
+            : k(Key.Ahead) + " / " + k(Key.Back) + " — throttle\n" +
+              "Mouse or " + k(Key.Left) + " / " + k(Key.Right) + " — turn\n" +
+              k(Key.RollLeft) + " / " + k(Key.RollRight) + " — roll\n" +
+              k(Key.Boost) + " — boost      " + k(Key.Brake) + " — brake\n" +
+              k(Key.Turbo) + " — turbo (drains the heat bar)\n" +
+              k(Key.Anchor) + " — anchor: lock dead still, and\n" +
+              "     raise the dome (Core Mk II)\n" +
+              k(Key.Armor) + " — armor mode: plating soaks\n" +
+              "     all hits until it breaks\n" +
+              k(Key.Left) + " or " + k(Key.Right) + " twice — sidestep (RCS Mk II)\n" +
+              k(Key.Blink) + " — blink jump (Thruster Mk III)\n" +
+              k(Key.Flip) + " — 180 flip (RCS Mk III)\n" +
+              k(Key.View) + " — chase / rear / free camera\n" +
+              k(Key.Map) + " — map      Esc — pause menu\n" +
+              k(Key.Land) + " — land and step out\n" +
+              k(Key.Landing) + " — landing gear down / up\n" +
+              "Change any key in Settings.";
+        helpMore = walking ? "" :
+              k(Key.Fire) + " — fire\n" +
+              k(Key.AutoAim) + " — auto-aim on / off\n" +
+              k(Key.Missile) + " — missile      " + k(Key.Flares) + " — flares\n" +
+              k(Key.Laser) + " laser   " + k(Key.Web) + " web   " + k(Key.Tether) + " tether   " + k(Key.Pulse) + " pulse:\n" +
+              "     tools, if you fitted them\n" +
+              "     (tether again: let go, throw)\n" +
+              k(Key.Charge) + " — hold: charged shot (Gun Mk III)\n" +
+              k(Key.Hail) + " — hail a nearby ship or post\n" +
+              k(Key.Yes) + " / " + k(Key.No) + " — answer when asked\n\n" +
+              "Amber pods repair a lost block.\n" +
+              "Radar: top = your nose; blips on\n" +
+              "the rim are far away.\n" +
+              "Violet rings are jump gates.\n" +
+              "The sun pulls, burns, and keeps.\n" +
+              "Fly into a planet's clouds to enter\n" +
+              "it, climb above them to leave.";
+        helpTall = new Vector2(sSmall.CalcHeight(new GUIContent(helpText), 300f),
+                               helpMore.Length > 0 ? sSmall.CalcHeight(new GUIContent(helpMore), 300f) : 0f);
     }
 
     void GuiStranded(float sw, float sh)
@@ -3304,10 +3429,11 @@ public class GameManager : MonoBehaviour
         GUI.Label(new Rect(sw / 2 - 320, sh - 242, 640, 40), "STRANDED — ALL ENGINES DESTROYED", sMed);
         sMed.normal.textColor = Color.white;
         GUI.Label(new Rect(sw / 2 - 320, sh - 204, 640, 76),
+            Sun.Near(PlayerShip.transform.position) ? "Nothing to climb out with, and the sun is pulling. Respawn: the core gets towed back to the shipyard and your score carries over." :
             "You can't die out here. Guns and RCS still answer — fight on, or respawn: " +
             "the core gets towed back to the shipyard and your score carries over.", sMed);
         sMed.fontSize = 24;
-        if (GUI.Button(new Rect(sw / 2 - 105, sh - 122, 210, 44), "RESPAWN  (R)", sBtn))
+        if (GUI.Button(new Rect(sw / 2 - 105, sh - 122, 210, 44), Keys.Prompt(Key.Call, "RESPAWN"), sBtn))
         { SFX.Ui(SFX.Id.Click); EnterBuild(false); }
     }
 }

@@ -15,6 +15,7 @@ public static class Targeting
         Ship best = null;
         float least = LockCone;
         Vector3 from = me.transform.position, nose = me.transform.forward;
+        float skip = Mathf.Max(6f, me.Bulk * 1.6f); // from outside our own hull
         foreach (var s in all)
         {
             if (s == null || s == me || s.faction != Faction.Enemy || s.Invulnerable || s.Body == null) continue;
@@ -24,7 +25,7 @@ public static class Targeting
             float off = Vector3.Angle(nose, to) + far * 0.01f - (s == held ? 6f : 0f);
             if (off >= least) continue;
             RaycastHit hit; // not through a hill or a rock
-            if (Physics.Raycast(from + to / far * 6f, to / far, out hit, far - 6f, 1, QueryTriggerInteraction.Ignore) &&
+            if (far > skip && Physics.Raycast(from + to / far * skip, to / far, out hit, far - skip, 1, QueryTriggerInteraction.Ignore) &&
                 hit.collider.GetComponentInParent<Ship>() == null) continue;
             least = off;
             best = s;
@@ -37,7 +38,11 @@ public static class Targeting
     public static Vector3 Aim(Ship me, Vector3 muzzle, float boltSpeed, Ship target)
     {
         Vector3 nose = me.transform.forward;
-        if (target == null || target.Body == null) return nose;
+        if (target == null || target.Body == null)
+        {
+            Vector3 beast = Colossus.Aim(me, muzzle, boltSpeed, nose);
+            return beast != nose ? beast : Lodes.Aim(me, muzzle, boltSpeed, nose);
+        }
         Vector3 to = target.transform.position - muzzle, drift = Moving(target) - Moving(me);
         float t;
         if (!Lead(to, drift, boltSpeed, out t) || t > 3f) return nose;

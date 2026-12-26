@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Starship Craft — build a block ship with real physics, fly a 42-mission story with a cast you can talk to, and dive onto worlds with cities under the storms. Fully procedural Unity game.">
+<meta name="description" content="Build a spaceship out of blocks, then fly it: a 42-mission story, six worlds to land on, and free flight with friends. Free in your browser.">
 <title>Starship Craft</title>
 <style>
   :root {
@@ -59,8 +59,6 @@
   .mode .tagline { font-family: var(--mono); font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--gold); }
   .mode h3 { font-size: 20px; letter-spacing: 0.1em; text-transform: uppercase; color: #EAF9FD; margin: 6px 0 8px; }
   .mode p { font-size: 14.5px; color: var(--muted); }
-  .mode ul { margin: 10px 0 0 18px; font-size: 13.5px; color: var(--muted); }
-  .mode ul li { margin-bottom: 4px; }
 
   /* ── Media ── */
   .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
@@ -98,13 +96,6 @@
   .theater button:hover { background: var(--cyan); color: #032028; }
   @media (max-width: 700px) { .clips { grid-template-columns: 1fr; } .clip, .clip:nth-child(-n+2) { grid-column: 1 / -1; } }
 
-  /* ── Requirements ── */
-  .req { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-  .req h3 { font-size: 14px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--cyan); margin-bottom: 10px; font-family: var(--mono); }
-  .req dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 13.5px; }
-  .req dt { color: var(--muted); font-family: var(--mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; }
-  .req dd { color: var(--text); }
-
   /* ── FAQ ── */
   .faq { display: grid; gap: 10px; }
   .faq details { border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel-2), var(--panel)); }
@@ -114,27 +105,14 @@
   .faq details[open] summary::before { content: "− "; }
   .faq details p { padding: 0 20px 18px; font-size: 14.5px; color: var(--muted); max-width: 80ch; }
 
-  /* ── Press kit ── */
-  .press dl { display: grid; grid-template-columns: 150px 1fr; gap: 8px 16px; font-size: 14.5px; }
-  .press dt { color: var(--muted); font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
-  .press dd { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
-  .press .bullets { margin: 14px 0 0 20px; color: var(--muted); font-size: 14.5px; }
-  .press .bullets li { margin-bottom: 5px; }
-  @media (max-width: 700px) {
-    .press dl { grid-template-columns: 1fr; gap: 2px; }
-    .press dd { margin-bottom: 10px; }
-    section { scroll-margin-top: 90px; } /* the menu wraps to three rows */
-  }
-  .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
-  footer .legal { width: 100%; color: var(--muted); font-size: 11px; margin-top: 8px; }
-
-  a { color: var(--cyan); }
-  a:focus-visible, button:focus-visible {
-    outline: 2px solid var(--cyan);
-    outline-offset: 3px;
-  }
-
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  .more { margin-top: 22px; border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel-2), var(--panel)); }
+  .more summary { cursor: pointer; padding: 14px 20px; font-weight: 700; letter-spacing: 0.04em; color: #EAF9FD; list-style: none; }
+  .more summary::-webkit-details-marker { display: none; }
+  .more summary::before { content: "+ "; color: var(--cyan); font-family: var(--mono); }
+  .more[open] summary::before { content: "− "; }
+  .more > div { margin: 0 20px 20px; overflow-x: auto; }
+  .more > .log { padding-left: 30px; margin-left: 28px; padding-top: 4px; overflow: visible; }
+  .more .controls p { padding: 12px 14px 0; font-size: 14px; color: var(--muted); }
 
   /* ── HUD panel with targeting-bracket corners ── */
   .panel {
@@ -216,15 +194,33 @@
   .btn:hover { background: var(--cyan); color: #032028; box-shadow: 0 0 28px rgba(115,242,255,0.35); }
   .btn.gold { border-color: var(--gold); color: var(--gold); background: rgba(255,196,92,0.05); }
   .btn.gold:hover { background: var(--gold); color: #2A1A02; box-shadow: 0 0 28px rgba(255,196,92,0.3); }
-  .hero .factions {
-    display: flex; gap: 22px; margin-top: 42px;
-    font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em;
-    color: var(--muted); text-transform: uppercase; flex-wrap: wrap;
+
+  /* ── Ship gallery ── */
+  .ships { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 18px; }
+  .ship { padding: 16px; display: flex; flex-direction: column; }
+  .ship canvas { width: 100%; aspect-ratio: 3 / 2; display: block; }
+  .ship h3 { font-size: 15px; letter-spacing: 0.12em; margin: 10px 0 2px; overflow-wrap: anywhere; }
+  .ship p { font-size: 13.5px; color: var(--muted); }
+  .ship .facts { font-family: var(--mono); font-size: 12px; margin: 8px 0 14px; color: var(--text); }
+  .ship .btn, .paste .btn { padding: 11px 18px; font-size: 13px; cursor: pointer; }
+  .ship .btn { margin-top: auto; }
+  .paste { margin-bottom: 18px; }
+  @media (max-width: 700px) {
+    .ships { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .ship { padding: 10px; min-width: 0; }
+    .ship .btn { padding: 11px 4px; letter-spacing: 0.06em; }
   }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; }
+  .paste label { display: block; margin-bottom: 10px; }
+  .paste textarea {
+    width: 100%; height: 76px; resize: vertical; padding: 10px;
+    background: var(--void); color: var(--text); border: 1px solid var(--line-hot);
+    font: 16px var(--mono); /* smaller, and a phone zooms the page in */
+  }
+  .paste .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
+  .paste output { color: var(--muted); font-size: 14px; flex: 1 1 200px; }
 
   /* ── Feature grid ── */
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 18px; }
   .feature h3 {
     font-size: 16px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
     color: #EAF9FD; margin-bottom: 8px;
@@ -269,7 +265,7 @@
   .play-frame .btn:hover, .play-frame .btn:focus-visible { background: var(--cyan); }
   .play-frame .start p { font-size: 14px; color: var(--text); text-shadow: 0 1px 6px #000; }
   .play-note { margin-top: 12px; font-size: 14.5px; color: var(--muted); }
-  .play-note a { color: var(--cyan); }
+  .play-note a, .source a, footer a { color: var(--cyan); }
 
   .controls { margin-top: 22px; overflow-x: auto; }
   .controls table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 13px; }
@@ -279,6 +275,14 @@
   }
   .controls td { padding: 8px 14px; border-bottom: 1px solid var(--line); color: var(--muted); }
   .controls td:first-child { color: var(--text); white-space: nowrap; }
+
+  @media (max-width: 700px) { /* a phone: one key a row, and one row of menu that slides */
+    .controls tr { display: grid; grid-template-columns: 2fr 3fr; }
+    .controls tr:first-child { display: none; }
+    .controls td:nth-child(3) { color: var(--text); }
+    nav.top .wrap { flex-wrap: nowrap; overflow-x: auto; }
+    nav.top a { flex: none; }
+  }
 
   /* ── Download ── */
   .dl-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
@@ -299,7 +303,7 @@
   }
 
   /* ── Stats ── */
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; }
   .stat { text-align: center; padding: 22px 10px; }
   .stat .n {
     font-family: var(--mono); font-variant-numeric: tabular-nums;
@@ -329,15 +333,6 @@
   .entry p { font-size: 14.5px; color: var(--muted); max-width: 72ch; }
 
   /* ── Roadmap ── */
-  .road { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
-  .road .panel h3 { font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
-  .road .panel p { font-size: 14px; color: var(--muted); }
-  .chip {
-    font-family: var(--mono); font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase;
-    padding: 3px 10px; margin-left: 8px; vertical-align: middle;
-  }
-  .chip.soon { color: var(--gold); border: 1px solid var(--gold); }
-  .chip.idea { color: var(--muted); border: 1px solid var(--line-hot); }
 
   /* ── Story ── */
   .acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 22px; }
@@ -350,8 +345,6 @@
     font-size: 15.5px; color: var(--text); max-width: 70ch;
   }
   .quote .who { font-family: var(--mono); font-size: 11px; letter-spacing: 0.3em; color: var(--gold); display: block; margin-bottom: 6px; }
-  .choice { font-family: var(--mono); font-size: 13px; color: var(--muted); margin-top: 18px; max-width: 76ch; }
-  .choice b { color: var(--gold); font-weight: 600; }
 
   /* ── Parts table ── */
   .parts { margin-top: 22px; overflow-x: auto; }
@@ -383,14 +376,13 @@
     <a class="brand" href="#top">Starship <span>Craft</span></a>
     <a class="link" href="#play">Play</a>
     <a class="link" href="#video">Video</a>
-    <a class="link" href="#modes">Modes</a>
-    <a class="link" href="#features">Shipyard</a>
+    <a class="link" href="#features">Features</a>
+    <a class="link" href="#ships">Ships</a>
     <a class="link" href="#story">Story</a>
     <a class="link" href="#worlds">Worlds</a>
-    <a class="link" href="#media">Media</a>
+    <a class="link" href="#media">Pictures</a>
     <a class="link" href="#download">Download</a>
     <a class="link" href="#faq">FAQ</a>
-    <a class="link" href="#press">Press</a>
     <a class="link git" href="https://github.com/rueyday/StarshipCraft">GitHub ↗</a>
   </div>
 </nav>
@@ -399,22 +391,14 @@
   <!-- ═══ HERO ═══ -->
   <header class="hero">
     <div class="wrap">
-      <div class="sig">A fully procedural space game · zero art assets · one continuous system · fly it alone or with friends</div>
+      <div class="sig">Free in your browser · alone or with friends</div>
       <h1>Starship<br><span class="craft">Craft</span></h1>
-      <p class="tag">Bolt a ship together block by block — then live with the physics you built.
-      Fly a six-act war with a cast you can talk to, then dive on worlds with cities under the storms.
-      Every thruster pushes from where you mounted it. Every world you dive into is a different storm.</p>
-      <p class="sub">You never die out here. But you can be stranded, and the wreck you limp home in is the one you designed.</p>
+      <p class="tag">Build a spaceship out of blocks. Then fly it, fight in it, and land it on six worlds.</p>
+      <p class="sub">Where you put each block decides how it flies.</p>
       <div class="cta-row">
         <a class="btn gold" href="#play">Play in browser</a>
         <a class="btn" href="#story">The story</a>
         <a class="btn" style="border-color: var(--line-hot); color: var(--muted); background: none;" href="https://github.com/rueyday/StarshipCraft">Source on GitHub</a>
-      </div>
-      <div class="factions">
-        <span><span class="dot" style="background: var(--cyan);"></span>You</span>
-        <span><span class="dot" style="background: var(--green);"></span>Allies</span>
-        <span><span class="dot" style="background: var(--red);"></span>Hostiles</span>
-        <span><span class="dot" style="background: var(--gold);"></span>Titanhold's ring — do not touch</span>
       </div>
     </div>
   </header>
@@ -424,16 +408,38 @@
     <div class="wrap">
       <div class="eyebrow">Launch bay</div>
       <h2>Play it here</h2>
-      <p class="lead">The whole game, story and free flight, running in your browser. Nothing to install.</p>
+      <p class="lead">The whole game. Nothing to install.</p>
       <div class="play-frame" id="play-frame">
         <img src="media/dogfight.jpg" alt="">
         <div class="start">
           <button class="btn" type="button" id="play-btn">Play now</button>
-          <p>About 6 MB to download. Best with a keyboard and mouse.</p>
+          <p>About 8 MB. Best with a keyboard and mouse.</p>
         </div>
       </div>
-      <p class="play-note">Your progress is saved in this browser. Esc pauses and gives your mouse back.
-      Want more room? <a href="play/" target="_blank" rel="noopener">Open the game in its own tab</a>.</p>
+      <p class="play-note">Progress saves in this browser. Esc pauses. <a href="play/" target="_blank" rel="noopener">Open in its own tab</a></p>
+      <details class="more">
+        <summary>Controls</summary>
+        <div class="controls">
+          <table>
+            <tr><th>Key</th><th>Does</th><th>Key</th><th>Does</th></tr>
+            <tr><td>W / S</td><td>Throttle</td><td>Mouse, A / D</td><td>Turn</td></tr>
+            <tr><td>Q / E</td><td>Roll</td><td>Shift / X</td><td>Boost / brake</td></tr>
+            <tr><td>Space, left click</td><td>Fire</td><td>R</td><td>Missile</td></tr>
+            <tr><td>T</td><td>Turbo</td><td>B</td><td>Flares</td></tr>
+            <tr><td>G</td><td>Anchor: stop dead</td><td>F</td><td>Armor mode</td></tr>
+            <tr><td>1 / 2 / 3 / 4</td><td>Laser, web, tether, pulse</td><td>K</td><td>Auto-aim on / off</td></tr>
+            <tr><td>A or D, twice</td><td>Sidestep (RCS Mk II)</td><td>C / Z</td><td>Blink / flip (Mk III)</td></tr>
+            <tr><td>Hold V, right click</td><td>Charged shot (Gun Mk III)</td><td>P</td><td>Change camera</td></tr>
+            <tr><td>U</td><td>Landing gear</td><td>L</td><td>Land and step out</td></tr>
+            <tr><td>E</td><td>Refit, talk, use</td><td>M</td><td>Map</td></tr>
+            <tr><td>Tab</td><td>Hail someone</td><td>Y / N</td><td>Answer them</td></tr>
+            <tr><td>On foot: Space</td><td>Jump; hold for the jetpack</td><td>On foot: F</td><td>Speeder</td></tr>
+            <tr><td>Shipyard: E</td><td>All parts and the bench</td><td>Shipyard: C / V</td><td>Copy / paste a ship code</td></tr>
+            <tr><td>Esc</td><td>Pause</td><td>H</td><td>Show controls</td></tr>
+          </table>
+          <p>Every key can be changed in Settings. Phones get touch buttons.</p>
+        </div>
+      </details>
     </div>
   </section>
 
@@ -442,8 +448,7 @@
     <div class="wrap">
       <div class="eyebrow">Flight recorder</div>
       <h2>See it move</h2>
-      <p class="lead">Recorded in the running game, with its own camera and HUD. Click a clip
-      to watch it large.</p>
+      <p class="lead">Recorded in the game. Click one to watch it large.</p>
       <div class="clips">
         <a class="clip" href="media/video-wreck.mp4"><video src="media/video-wreck.mp4" poster="media/video-wreck.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">Bringing down towers in Granary, Korrath</span></a>
         <a class="clip" href="media/video-worlds.mp4"><video src="media/video-worlds.mp4" poster="media/video-worlds.jpg" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" aria-hidden="true"></video><span class="cap">Four worlds: rails, giants, walkers and ruins</span></a>
@@ -464,24 +469,24 @@
   <!-- ═══ MODES ═══ -->
   <section class="section" id="modes">
     <div class="wrap">
-      <div class="eyebrow">Sortie board</div>
-      <h2>Two ways to fly</h2>
-      <p class="lead">One pilot profile runs through both: what you earn in the sandbox
-      you fly in the story, and the other way round.</p>
+      <div class="eyebrow">Ways to play</div>
+      <h2>Three ways to fly</h2>
+      <p class="lead">Your pilot, credits and ships carry over between them.</p>
       <div class="modes">
         <div class="panel mode">
-          <div class="tagline">Single player · ~22 hours</div>
-          <h3>Story — The Resonant War</h3>
-          <p>Six acts and 42 missions across the whole system, with a cast in the world to hail,
-          choices that change later missions, capital-ship finales and two endings.</p>
-          <ul><li>Act-by-act mission select, progress saved</li><li>Being stranded never fails a mission</li><li>Mk III hardware is a plot unlock</li></ul>
+          <div class="tagline">Single player · about 22 hours</div>
+          <h3>Story</h3>
+          <p>42 missions, a cast you can talk to, six choices and two endings.</p>
         </div>
         <div class="panel mode">
-          <div class="tagline">Endless · alone or with friends</div>
+          <div class="tagline">Endless</div>
           <h3>Free Flight</h3>
-          <p>The scored sandbox: hostiles, allies you can order about, splitting asteroids, and
-          a board of generated Guild contracts in the shipyard that pay into your profile.</p>
-          <ul><li>Difficulty sliders and Easy / Normal / Hard presets</li><li>Hostile hardware scales with your level</li><li>Hunts for capital hulls from level 6</li><li>In the browser: host a game, share the code, and up to four of you fly the same sky</li></ul>
+          <p>Hunt raiders, mine rocks, take contracts, explore. Easy, normal or hard.</p>
+        </div>
+        <div class="panel mode">
+          <div class="tagline">Up to 4 pilots · browser</div>
+          <h3>With friends</h3>
+          <p>Host a game and send the code. You share one sky, its battles and its wreckage.</p>
         </div>
       </div>
     </div>
@@ -490,151 +495,143 @@
   <!-- ═══ FEATURES ═══ -->
   <section class="section" id="features">
     <div class="wrap">
-      <div class="eyebrow">Flight manual</div>
-      <h2>Your design is the physics</h2>
-      <p class="lead">No stat screens pretending to be engineering. The ship is one rigidbody
-      assembled from your blocks, and everything you feel in flight falls out of where you put them.</p>
+      <div class="eyebrow">Features</div>
+      <h2>What you can do</h2>
       <div class="grid">
         <div class="panel feature">
-          <h3><span class="k">01</span>Build like a fort, fly like a brick</h3>
-          <p>Minecraft-style shipyard. Mass and center of gravity come from your blocks;
-          thrust is applied <b>at each engine's mounted position</b>. Hang both engines on one
-          side and the ship genuinely veers — the engineering panel and balance markers
-          tell you before launch.</p>
+          <h3>Your design is the physics</h3>
+          <p>Weight and thrust come from where the blocks sit. Put both engines on one side and you spin. The yard shows how to fix it.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">02</span>Three marks, nine parts</h3>
-          <p>Hull, thrusters, RCS, guns, armor, <b>cannons, missiles, shields and reactors</b> — each in
-          three marks, where the higher mark is better <b>and cooler</b>. Mk III isn't a stat
-          bump: engines <b>blink</b> 70 m, jets <b>flip</b> 180°, guns hold a <b>charged shot</b>,
-          and reactive plating detonates when it breaks.</p>
+          <h3>18 parts, three marks</h3>
+          <p>Guns, cannons, missiles, shields, reactors and more. The best marks <b>blink</b>, <b>flip</b> and fire <b>charged shots</b>.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">03</span>You never die</h3>
-          <p>The core is indestructible. Lose every engine and you're <b>stranded</b>, not dead —
-          guns and RCS still answer, so hold the line as a drifting turret or respawn at the
-          carrier with your score intact. Or fly through the <b>salvage</b> a kill leaves
-          behind: each pod bolts a lost block back on, engines first.</p>
+          <h3>64 materials, 21 shapes</h3>
+          <p>Wedges, curves and domes in steel, brick, glass or ice. Gather raw materials, make each one once, and it is yours.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">04</span>One sky, many worlds</h3>
-          <p>Six planets and three deep asteroid fields hang in one continuous system —
-          no loading screens, no map select. Dive through a globe's clouds and you're
-          <b>inside its weather</b>; climb back above the clouds and you're in clean zero-g again.
-          In a hurry? Fly through a violet <b>jump gate</b> and come out at any world you pick.</p>
+          <h3>Capital ships</h3>
+          <p>Up to 1,200 blocks, with self-aiming turrets, your own fighters, and a deck you can walk on.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">05</span>Turbo, anchor, armor</h3>
-          <p><b>T</b> burns the engine heat pool: 2.7 AU a minute between worlds,
-          1,620 km/h under a sky. <b>G</b> anchors you dead
-          still against gravity and gunfire — turret mode. <b>F</b> raises armor mode: every hit
-          lands on your plating until they break through it.</p>
+          <h3>You never die</h3>
+          <p>Lose every engine and you are only <b>stranded</b>. Keep shooting, catch salvage to repair, or respawn.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">06</span>The carrier is home</h3>
-          <p>Launch from a capital ship with blinking beacons and a lit runway. Set down on
-          the pad under 20 km/h and press <b>E</b> to refit mid-sortie — the shipyard opens
-          without leaving the world.</p>
+          <h3>Earn better parts</h3>
+          <p>Kills, mining and missions pay. Basic parts and all repairs are free, so you can always fly.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">07</span>Earn the good parts</h3>
-          <p>One pilot profile across every mode. Kills, mining and missions pay <b>XP and
-          credits</b>; your level decides what the yard will sell. Placing a part spends,
-          removing refunds, repairs are free — and Mk I basics cost nothing, so you can
-          always fly. Twelve levels, from a free dart to a Mk III shielded gunboat.</p>
+          <h3>No loading screens</h3>
+          <p>Dive through the clouds, lower your <b>landing gear</b> and step out. <b>Jump gates</b> link the worlds.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">08</span>A sky that scales</h3>
-          <p>Hostiles fly the hardware you've earned, pointed back at you: Mk I raiders
-          early, <b>shielded batches</b> mid-war, cannon-armed Mk III hulls late, some with missiles. They fly
-          attack runs, lead their shots, jink when hit, and flip and blink with Mk III
-          hardware. Chain kills for a <b>streak</b> multiplier up to x5. Mission cards
-          quote a recommended <b>power</b> rating: a warning, never a wall.</p>
+          <h3>Life on the ground</h3>
+          <p>Walk, ride a speeder, use a jetpack. Thirty jobs, garages, and banks to rob if you can lose the law.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">09</span>Everything comes down</h3>
-          <p>Houses, towers, bridges, railways, trees, even the ground: hit it with <b>enough
-          gun</b> and it falls, burns and leaves a crater. Small guns break small things. A Mk III
-          cannon, missile or charged shot takes a tower. In a town, somebody will mind.</p>
+          <h3>Everything breaks</h3>
+          <p>Houses, towers, bridges, even the ground. Bring a big enough gun.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">10</span>Missiles and flares</h3>
-          <p>Carry launchers, and meet hulls that carry them too. The canopy tells you when one is
-          <b>locking on</b> and counts down the metres. Drop <b>flares</b>, or break hard across its
-          path. <b>Auto-aim</b> leads targets for you, and <b>K</b> turns it off.</p>
+          <h3>Dogfights</h3>
+          <p>Missiles to dodge, flares to drop, shields to upgrade. Raiders get better hardware as you do.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">11</span>Two kinds of shield</h3>
-          <p>Every ship has a <b>basic shield</b> that soaks a couple of hits and comes back when
-          you're left alone. Upgrade it at the yard or a garage. The Shield block is the serious
-          one, and the two add up.</p>
+          <h3>Four odd tools</h3>
+          <p><b>Laser</b>, <b>web</b>, <b>tether</b>, <b>pulse</b>. Net two raiders and they crash together. Hook a rock and throw it.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">12</span>Six cultures</h3>
-          <p>Copper roofs and garden towers on Korrath, beached hulls on Vessa, kilns and fortress
-          walls on Titanhold, singing spires on Lumen Vash. Named <b>regions</b>, wildlife, a
-          railway round every world, and a <b>map</b> that zooms down to the street.</p>
+          <h3>Fleet battles</h3>
+          <p>Take apart warships hundreds of metres long: generators first, then the reactor.</p>
+        </div>
+        <div class="panel feature">
+          <h3>Giants</h3>
+          <p>A walking fortress 130 metres high, and an ice wyrm under the snow. Break the parts that glow.</p>
+        </div>
+        <div class="panel feature">
+          <h3>Canyon races</h3>
+          <p>One course on every world, four rivals, and a gold time to beat.</p>
+        </div>
+        <div class="panel feature">
+          <h3>A deadly sun</h3>
+          <p>It pulls, then it burns. With a sun shield you can reach the town that lives in a mirror's shade.</p>
         </div>
       </div>
-      <div class="panel parts">
-        <div class="eyebrow">Catalogue</div>
+      <details class="more">
+        <summary>All parts, prices and levels</summary>
+        <div class="parts">
         <table>
           <tr><th>Part</th><th>Mk I</th><th>Mk II</th><th>Mk III</th></tr>
+          <tr><td>Core</td><td>every ship has one</td><td>400 cr · <span class="lv">Lv 4</span> · dome, 6 hits</td><td>1,100 cr · <span class="lv">Lv 9</span> · dome, 12 hits</td></tr>
           <tr><td>Hull</td><td>free · <span class="lv">Lv 1</span></td><td>40 cr · <span class="lv">Lv 3</span></td><td>120 cr · <span class="lv">Lv 7</span> · lattice alloy, 3 hits</td></tr>
           <tr><td>Thruster</td><td>free · <span class="lv">Lv 1</span></td><td>60 cr · <span class="lv">Lv 2</span></td><td>180 cr · <span class="lv">Lv 6</span> · blink</td></tr>
-          <tr><td>RCS</td><td>free · <span class="lv">Lv 1</span></td><td>50 cr · <span class="lv">Lv 3</span></td><td>150 cr · <span class="lv">Lv 6</span> · flip</td></tr>
+          <tr><td>RCS</td><td>free · <span class="lv">Lv 1</span></td><td>50 cr · <span class="lv">Lv 3</span> · sidestep</td><td>150 cr · <span class="lv">Lv 6</span> · flip</td></tr>
           <tr><td>Gun</td><td>free · <span class="lv">Lv 1</span></td><td>70 cr · <span class="lv">Lv 2</span></td><td>200 cr · <span class="lv">Lv 7</span> · charged shot</td></tr>
           <tr><td>Armor</td><td>20 cr · <span class="lv">Lv 1</span></td><td>90 cr · <span class="lv">Lv 4</span></td><td>240 cr · <span class="lv">Lv 8</span> · reactive</td></tr>
           <tr><td>Cannon</td><td>150 cr · <span class="lv">Lv 4</span> · 2-hit bolt</td><td>300 cr · <span class="lv">Lv 8</span> · 3-hit</td><td>500 cr · <span class="lv">Lv 11</span> · 4-hit</td></tr>
           <tr><td>Shield</td><td>200 cr · <span class="lv">Lv 5</span> · soaks 3</td><td>380 cr · <span class="lv">Lv 9</span> · soaks 5</td><td>600 cr · <span class="lv">Lv 12</span> · soaks 8</td></tr>
           <tr><td>Reactor</td><td>160 cr · <span class="lv">Lv 5</span> · +12 % thrust</td><td>320 cr · <span class="lv">Lv 9</span> · +25 %</td><td>520 cr · <span class="lv">Lv 12</span> · +40 %</td></tr>
           <tr><td>Missiles</td><td>120 cr · <span class="lv">Lv 3</span> · 4 hits</td><td>260 cr · <span class="lv">Lv 7</span> · 6 hits</td><td>450 cr · <span class="lv">Lv 10</span> · 8 hits</td></tr>
+          <tr><td>Web</td><td>90 cr · <span class="lv">Lv 2</span></td><td>220 cr · <span class="lv">Lv 6</span></td><td>400 cr · <span class="lv">Lv 10</span></td></tr>
+          <tr><td>Tether</td><td>90 cr · <span class="lv">Lv 3</span></td><td>220 cr · <span class="lv">Lv 7</span></td><td>400 cr · <span class="lv">Lv 10</span></td></tr>
+          <tr><td>Laser</td><td>140 cr · <span class="lv">Lv 4</span></td><td>300 cr · <span class="lv">Lv 8</span></td><td>520 cr · <span class="lv">Lv 11</span></td></tr>
+          <tr><td>Pulse</td><td>120 cr · <span class="lv">Lv 5</span></td><td>280 cr · <span class="lv">Lv 9</span></td><td>480 cr · <span class="lv">Lv 12</span></td></tr>
+          <tr><td>Sun shield</td><td>180 cr · <span class="lv">Lv 6</span> · to 2.3 km</td><td>360 cr · <span class="lv">Lv 9</span> · to 1 km</td><td>560 cr · <span class="lv">Lv 12</span> · to 90 m</td></tr>
+          <tr><td>Landing gear</td><td>free · <span class="lv">Lv 1</span></td><td>free · <span class="lv">Lv 3</span></td><td>free · <span class="lv">Lv 7</span></td></tr>
+          <tr><td>Turret</td><td>160 cr · <span class="lv">Lv 5</span></td><td>320 cr · <span class="lv">Lv 8</span></td><td>540 cr · <span class="lv">Lv 11</span> · 2-hit bolts</td></tr>
+          <tr><td>Drive</td><td>220 cr · <span class="lv">Lv 5</span> · 8 thrusters</td><td>480 cr · <span class="lv">Lv 7</span> · 14</td><td>850 cr · <span class="lv">Lv 10</span> · 22</td></tr>
+          <tr><td>Hangar</td><td>400 cr · <span class="lv">Lv 6</span> · 1 fighter</td><td>750 cr · <span class="lv">Lv 9</span> · 2</td><td>1,200 cr · <span class="lv">Lv 12</span> · 3</td></tr>
         </table>
-      </div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ═══ SHIPS ═══ -->
+  <section class="section" id="ships">
+    <div class="wrap">
+      <div class="eyebrow">Ship gallery</div>
+      <h2>Ships you can copy</h2>
+      <p class="lead">Every ship is a short code. Copy one, then press <b>V</b> in the shipyard. Paste a friend's code below to see it first.</p>
+      <form class="panel paste" id="paste">
+        <label for="codes">Ship code, or several</label>
+        <textarea id="codes" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="SC1:0.0.1.1.1;0.0.-1.3.1;"></textarea>
+        <div class="row"><button class="btn" type="submit">Show the ship</button>
+        <output id="paste-says" for="codes">Codes stay on this page.</output></div>
+      </form>
+      <div class="ships" id="hangar"></div>
+      <noscript><p>This part needs JavaScript.</p></noscript>
     </div>
   </section>
 
   <!-- ═══ STORY ═══ -->
   <section class="section" id="story">
     <div class="wrap">
-      <div class="eyebrow">Campaign</div>
+      <div class="eyebrow">Story</div>
       <h2>The Resonant War</h2>
-      <p class="lead">Six acts, 42 missions, about 22 hours. There are no wizards in this war and
-      nobody moves a ship with their mind. The mysticism is the <b>Vel</b>: a resonance in the crust
-      of a few worlds that answers to <em>shapes</em> — so your blueprint is the ritual object.
-      Meanwhile the Concord is losing to a Dominion that grows its pilots twelve to a batch, and
-      somebody has built an Instrument that kills a world's voice for good. Emberfall went quiet
-      four years ago. You are a salvager who is about to notice.</p>
+      <p class="lead">A few worlds sing, and the right ship can answer them. Someone has built a machine that silences them for good. You are a salvager who is about to notice.</p>
       <div class="acts">
         <div class="panel act"><div class="num">ACT I</div><h3>Salvage Rights</h3><p>You are a civilian. The war takes your yard and your name.</p></div>
         <div class="panel act"><div class="num">ACT II</div><h3>The Ardent</h3><p>You are a Concord pilot. You learn the fleet, and find the vats.</p></div>
         <div class="panel act"><div class="num">ACT III</div><h3>The Vat Legion</h3><p>Industrial war. You steal the future.</p></div>
-        <div class="panel act"><div class="num">ACT IV</div><h3>The Hollow Choir</h3><p>You build a hull that sings, then refuse an order.</p></div>
+        <div class="panel act"><div class="num">ACT IV</div><h3>The Hollow Choir</h3><p>You build a hull that sings, then you are given an order.</p></div>
         <div class="panel act"><div class="num">ACT V</div><h3>The Quiet</h3><p>Hunted by both fleets. You walk on a dead world.</p></div>
         <div class="panel act"><div class="num">ACT VI</div><h3>Resonance</h3><p>The Instrument, two fleets, and one world that still sings.</p></div>
       </div>
       <div class="grid" style="margin-top: 22px;">
         <div class="panel feature">
-          <h3><span class="k">TAB</span>A cast you can hail</h3>
-          <p>Mab is on the deck, Bode and Vyrn on the <i>Ardent</i>, Ash at an array in Korrath's
-          clouds, Orrin on his floor on Lumen Vash. From Act V, Nine flies a Legion hull on your
-          wing and follows you down through the clouds. Fly close and <b>Tab</b> to key the channel:
-          each has things to say per act, once, and they volunteer lines when you lose a block,
-          get stranded, drop into a world, or sit too still on a dead one.</p>
+          <h3><span class="k">TAB</span>Talk to the cast</h3>
+          <p>Fly close and call them. They have opinions about your flying.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">Y/N</span>Five choices with teeth</h3>
-          <p>You never speak — the only things you can do with a channel are open it or not.
-          Each choice changes how a later mission <b>plays</b>: extra pilots on your wing, a
-          lighter pursuit, fewer anchors to cut. The last one picks one of two endings.
-          Silence counts as no, which is in character.</p>
+          <h3><span class="k">Y/N</span>Choices that count</h3>
+          <p>Six of them. Each changes how a later mission plays, and the last picks the ending.</p>
         </div>
         <div class="panel feature">
-          <h3><span class="k">BOSS</span>Capital ships</h3>
-          <p>The finales are fought against forty-block hulls made of subsystems you can
-          actually shoot off: engines to pin them, shield projectors to open them, guns and
-          cannons to silence them. The Foundry battery, the <i>Ardent</i> herself, and Kast's
-          flagship. A boss with no engines left drifts — so a carrier can still be boarded.</p>
+          <h3><span class="k">BOSS</span>Warships</h3>
+          <p>Shoot them apart piece by piece. One of them you board on foot.</p>
         </div>
       </div>
       <div class="quote">
@@ -642,10 +639,7 @@
         "Listen carefully, because this is the good part. Mark three isn't a bigger number. It's
         different hardware. It's all in the shipyard now. Go build something frightening."
       </div>
-      <p class="choice"><b>II-6</b> · Put the vat recording on the fleet channel, or keep Vyrn's silence.
-      &nbsp;<b>III-2</b> · Answer Legion-4109 in the clear, or stay dark. &nbsp;<b>IV-7</b> · Refuse Vyrn to his
-      face, or go dark. &nbsp;<b>V-6</b> · Give Ireth the bridge, or keep her in the shipyard.
-      &nbsp;<b>VI-6</b> · Keep Kast's Instrument for the Choir, or break it for good.</p>
+      <p class="play-note"><a href="https://github.com/rueyday/StarshipCraft/blob/main/docs/STORY.md">Read the full script</a> (spoilers)</p>
     </div>
   </section>
 
@@ -654,18 +648,14 @@
     <div class="wrap">
       <div class="eyebrow">System chart</div>
       <h2>Six worlds, five storms, one silence</h2>
-      <p class="lead">Nose down through the clouds and you break out over a different world:
-      canyons and mountains, its own weather, and a city below you. Then <b>land, get out and
-      walk</b>. Every world has five jobs going, a garage, a bank worth robbing and somebody
-      who minds.</p>
+      <p class="lead">Each has its own weather, land, wildlife and way of building. Fly straight and you come back to where you started.</p>
       <div class="grid">
         <div class="panel world korrath">
           <div class="disc"><div class="globe"></div></div>
           <div>
             <h3>Korrath</h3>
             <div class="wtag">Cloud banks · lightning</div>
-            <p>A rocky world ringed by an orbital rock belt. Inside: white fog, drifting
-            cloud towers, moss flats and dark ponds — and lightning deep in the deck.</p>
+            <p>Green flats, ponds and copper-roofed towns under lightning.</p>
           </div>
         </div>
         <div class="panel world vessa">
@@ -673,8 +663,7 @@
           <div>
             <h3>Vessa</h3>
             <div class="wtag">Snow storm</div>
-            <p>The small ice world. Pale skies, flakes streaming past the canopy, frozen
-            lakes glinting between snow mounds. Quiet — until the radar isn't.</p>
+            <p>Frozen lakes, and towns built from beached ships. Something swims under the snow.</p>
           </div>
         </div>
         <div class="panel world titanhold">
@@ -682,9 +671,7 @@
           <div>
             <h3>Titanhold</h3>
             <div class="wtag">Giant dust storm · deadly ring</div>
-            <p>The Saturn of the system. A four-band golden ring races around it with debris
-            that never slows down — inside the band you lose a block twice a second. Below the
-            clouds: sand-gold murk down to wind-scoured flats.</p>
+            <p>Foundry cities in the dust. Its golden ring tears ships apart.</p>
           </div>
         </div>
         <div class="panel world emberfall">
@@ -692,9 +679,7 @@
           <div>
             <h3>Emberfall</h3>
             <div class="wtag">Ash &amp; ember storm</div>
-            <p>The scorched one. Dark red murk, sparks boiling up from the cinder flats, and
-            lava pools glowing through the haze. A Choir world, silenced four years ago. Looks
-            like weather. Isn't.</p>
+            <p>Ruins among pools of lava. It went silent four years ago.</p>
           </div>
         </div>
         <div class="panel world lumen">
@@ -702,10 +687,7 @@
           <div>
             <h3>Lumen Vash</h3>
             <div class="wtag">The aurora · inverted band</div>
-            <p>The Hollow Choir's living world under a mint-green shell. Slow luminous curtains
-            rise off a glass floor, and the one piece of genuinely strange physics in the game:
-            the upper half of its cloud band pushes you <b>up</b>. Climb in and the world throws
-            you at space.</p>
+            <p>Singing spires on a glass floor. The top of its clouds throws you <b>up</b>.</p>
           </div>
         </div>
         <div class="panel world umbra">
@@ -713,17 +695,11 @@
           <div>
             <h3>Umbra Vash</h3>
             <div class="wtag">The Quiet · no weather at all</div>
-            <p>Lumen Vash's dead twin. Nearly twice the gravity, a black sky at noon, no fog, no
-            storm, no sound but your own hull. Every other world is doing something; this one
-            has stopped. The absence is the point.</p>
+            <p>Nearly twice the gravity, a black sky, and no sound at all.</p>
           </div>
         </div>
       </div>
-      <p class="worlds-note">Every surface <b>loops</b> — hold your heading for that world's lap
-      (twenty kilometers on Vessa, forty-four on Titanhold) and you arrive exactly where you started. No edge, no seam,
-      impossible to fall off. Between the worlds drift three
-      destructible asteroid fields — and in <b>the Graveyard</b>, a wrecked capital ship with
-      its distress beacon still blinking.</p>
+      <p class="worlds-note">Between them: three asteroid fields, a carrier to call home, and a wreck still sending its distress call.</p>
     </div>
   </section>
 
@@ -732,9 +708,11 @@
     <div class="wrap">
       <div class="eyebrow">Media</div>
       <h2>Screenshots</h2>
-      <p class="lead">Everything in the game is drawn by code at runtime, so the captures below
-      are straight from the running game. Click one to see it full size.</p>
+      <p class="lead">Straight from the running game. Click one to enlarge it.</p>
       <div class="shots">
+        <a class="shot" href="media/shipyard.jpg"><img src="media/shipyard.jpg" alt="The shipyard" loading="lazy"><div class="cap">The shipyard</div></a>
+        <a class="shot" href="media/bench.jpg"><img src="media/bench.jpg" alt="The bench: making materials" loading="lazy"><div class="cap">The bench: making materials</div></a>
+        <a class="shot" href="media/capital-ship.jpg"><img src="media/capital-ship.jpg" alt="A home-made carrier meets a cruiser" loading="lazy"><div class="cap">A home-made carrier meets a cruiser</div></a>
         <a class="shot" href="media/on-foot.jpg"><img src="media/on-foot.jpg" alt="Parked outside Granary, Korrath" loading="lazy"><div class="cap">Parked outside Granary, Korrath</div></a>
         <a class="shot" href="media/demolition.jpg"><img src="media/demolition.jpg" alt="Enough gun" loading="lazy"><div class="cap">Enough gun</div></a>
         <a class="shot" href="media/river-run.jpg"><img src="media/river-run.jpg" alt="The River Run, one of thirty jobs" loading="lazy"><div class="cap">The River Run, one of thirty jobs</div></a>
@@ -742,7 +720,7 @@
         <a class="shot" href="media/planet-map.jpg"><img src="media/planet-map.jpg" alt="The map of Korrath" loading="lazy"><div class="cap">The map of Korrath</div></a>
         <a class="shot" href="media/titanhold-rings.jpg"><img src="media/titanhold-rings.jpg" alt="Titanhold and its ring" loading="lazy"><div class="cap">Titanhold and its ring</div></a>
         <a class="shot" href="media/dogfight.jpg"><img src="media/dogfight.jpg" alt="Running down a raider over Korrath" loading="lazy"><div class="cap">Running down a raider over Korrath</div></a>
-        <a class="shot" href="media/carrier.jpg"><img src="media/carrier.jpg" alt="Coming in over the carrier" loading="lazy"><div class="cap">Coming in over the carrier</div></a>
+        <a class="shot" href="media/carrier.jpg"><img src="media/carrier.jpg" alt="The carrier, your home" loading="lazy"><div class="cap">The carrier, your home</div></a>
         <a class="shot" href="media/titanhold-city.jpg"><img src="media/titanhold-city.jpg" alt="Ninth Foundry, Titanhold" loading="lazy"><div class="cap">Ninth Foundry, Titanhold</div></a>
         <a class="shot" href="media/vessa-city.jpg"><img src="media/vessa-city.jpg" alt="The capital on Vessa" loading="lazy"><div class="cap">The capital on Vessa</div></a>
         <a class="shot" href="media/lumen-vash.jpg"><img src="media/lumen-vash.jpg" alt="Lumen Vash, grown rather than built" loading="lazy"><div class="cap">Lumen Vash, grown rather than built</div></a>
@@ -750,26 +728,6 @@
         <a class="shot" href="media/emberfall-ruins.jpg"><img src="media/emberfall-ruins.jpg" alt="What is left of Emberfall" loading="lazy"><div class="cap">What is left of Emberfall</div></a>
         <a class="shot" href="media/umbra-ruins.jpg"><img src="media/umbra-ruins.jpg" alt="Umbra Vash, silent" loading="lazy"><div class="cap">Umbra Vash, silent</div></a>
         <a class="shot" href="media/korrath-orbit.jpg"><img src="media/korrath-orbit.jpg" alt="Korrath from orbit" loading="lazy"><div class="cap">Korrath from orbit</div></a>
-        <a class="shot" href="media/shipyard.jpg"><img src="media/shipyard.jpg" alt="The shipyard" loading="lazy"><div class="cap">The shipyard</div></a>
-      </div>
-      <div class="panel controls">
-        <table>
-          <tr><th>Input</th><th>Action</th><th>Input</th><th>Action</th></tr>
-          <tr><td>W / S</td><td>Throttle</td><td>T</td><td>Turbo (watch the heat bar)</td></tr>
-          <tr><td>Mouse or A / D</td><td>Turn</td><td>G</td><td>Anchor lock — dead stop</td></tr>
-          <tr><td>Q / E</td><td>Roll</td><td>F</td><td>Armor mode</td></tr>
-          <tr><td>Shift / X</td><td>Boost / brake</td><td>C / Z</td><td>Blink / flip (Mk III)</td></tr>
-          <tr><td>Space / LMB</td><td>Fire (guns and cannons)</td><td>RMB / V hold</td><td>Charged shot (Gun Mk III)</td></tr>
-          <tr><td>R</td><td>Launch a missile</td><td>B</td><td>Flares</td></tr>
-          <tr><td>K</td><td>Auto-aim on / off</td><td>Backspace</td><td>Skip a story lesson</td></tr>
-          <tr><td>Tab</td><td>Hail a character or wingman</td><td>Y / N</td><td>Answer the channel</td></tr>
-          <tr><td>1 / 2 / 3</td><td>Chase / rear / free cam</td><td>M</td><td>Map: the system, or the planet</td></tr>
-          <tr><td>E</td><td>Refit on the carrier pad</td><td>R</td><td>Respawn when stranded</td></tr>
-          <tr><td>Esc</td><td>Pause menu: every screen</td><td>H</td><td>Controls overlay</td></tr>
-          <tr><td>L</td><td>Land and step out</td><td>On foot: Space</td><td>Jump; hold for the jetpack</td></tr>
-          <tr><td>On foot: F</td><td>Speeder on / off</td><td>On foot: E</td><td>Talk, take a job, rob the bank</td></tr>
-          <tr><td>Shipyard 1–9</td><td>Pick a part (same key: next mark)</td><td>C / V</td><td>Copy / paste a ship code</td></tr>
-        </table>
       </div>
     </div>
   </section>
@@ -777,120 +735,38 @@
   <!-- ═══ DOWNLOAD ═══ -->
   <section class="section" id="download">
     <div class="wrap">
-      <div class="eyebrow">Hangar</div>
+      <div class="eyebrow">Download</div>
       <h2>Get the game</h2>
-      <p class="lead">The build targets and Steam depot script are wired up. Packaged builds
-      land here as they ship; until then the source runs in minutes — a few dozen C# files and
-      one empty scene.</p>
       <div class="dl-row">
-        <div class="dl"><span class="plat">Steam — Win / Mac / Linux / Deck</span><span class="soon">— build-ready —</span></div>
-        <div class="dl"><span class="plat">Android / iOS</span><span class="soon">— build-ready, touch controls —</span></div>
-        <div class="dl"><span class="plat">Browser</span><a class="soon" href="#play">— play it now —</a></div>
+        <div class="dl"><span class="plat">Browser</span><a class="soon" href="#play">Play now</a></div>
+        <div class="dl"><span class="plat">Steam: Windows, Mac, Linux, Deck</span><span class="soon">Coming</span></div>
+        <div class="dl"><span class="plat">Android, iOS</span><span class="soon">Later</span></div>
       </div>
       <div class="panel source">
-        <div class="eyebrow">Build from source — the real download</div>
+        <div class="eyebrow">Run it from source</div>
         <ol>
-          <li>Clone the repo and open it in <code>Unity 2020.3.16f1</code>.</li>
-          <li>Open <code>Assets/Scenes/Main.unity</code> — one empty object called <code>GameManager</code>.</li>
-          <li>Press <b>Play</b>. The menu, carrier, worlds, cast and everything else generate at runtime.</li>
+          <li>Clone the <a href="https://github.com/rueyday/StarshipCraft">repo</a> and open it in <code>Unity 2020.3.16f1</code>.</li>
+          <li>Open <code>Assets/Scenes/Main.unity</code>.</li>
+          <li>Press <b>Play</b>.</li>
         </ol>
       </div>
-    </div>
-  </section>
-
-  <!-- ═══ REQUIREMENTS ═══ -->
-  <section class="section" id="requirements">
-    <div class="wrap">
-      <div class="eyebrow">Spec sheet</div>
-      <h2>System requirements</h2>
-      <p class="lead">Built-in render pipeline, no post-processing stack, no streamed assets:
-      the whole game is generated at launch and then it's just physics and particles. The
-      figures below are estimates until packaged builds exist.</p>
-      <div class="req">
-        <div class="panel">
-          <h3>Desktop · minimum</h3>
-          <dl>
-            <dt>OS</dt><dd>Windows 10 64-bit · macOS 10.14 · Ubuntu 18.04 / SteamOS</dd>
-            <dt>CPU</dt><dd>Any 64-bit dual core from the last decade</dd>
-            <dt>GPU</dt><dd>Anything Unity's built-in pipeline runs on: DirectX 11, Metal or OpenGL</dd>
-            <dt>Memory</dt><dd>4 GB</dd>
-            <dt>Storage</dt><dd>Small — there are no assets to install, only the engine</dd>
-          </dl>
-        </div>
-        <div class="panel">
-          <h3>Desktop · recommended</h3>
-          <dl>
-            <dt>CPU</dt><dd>Quad core — fleet fights are physics-bound</dd>
-            <dt>GPU</dt><dd>Any discrete card from 2016 on, or Steam Deck</dd>
-            <dt>Memory</dt><dd>8 GB</dd>
-            <dt>Display</dt><dd>1080p; the HUD scales up to 4K</dd>
-            <dt>Input</dt><dd>Mouse and keyboard on desktop; touch on phones</dd>
-          </dl>
-        </div>
-        <div class="panel">
-          <h3>Phones &amp; tablets</h3>
-          <dl>
-            <dt>Android</dt><dd>ARM64 devices (IL2CPP build)</dd>
-            <dt>iOS</dt><dd>Recent iOS</dd>
-            <dt>Controls</dt><dd>Touch: left thumb steers, right rail throttles, on-screen buttons for fire, turbo, anchor, armor, blink, flip, charge, hail and the shipyard</dd>
-          </dl>
-        </div>
-      </div>
+      <p class="play-note">Needs about a dual-core computer with 4 GB of memory; 8 GB and a graphics card are better. These are estimates.</p>
     </div>
   </section>
 
   <!-- ═══ FAQ ═══ -->
   <section class="section" id="faq">
     <div class="wrap">
-      <div class="eyebrow">Comms</div>
+      <div class="eyebrow">FAQ</div>
       <h2>Questions</h2>
       <div class="faq">
-        <details><summary>Is it really zero art assets?</summary><p>Yes. No textures, meshes, prefabs or audio files exist on disk, only code and a handful of small shaders. Every hull plate, planet, storm, UI panel and laser sound is generated by code when the game starts. The repository is a few dozen C# files and one empty scene.</p></details>
-        <details><summary>Do I need Steam to play?</summary><p>No. The game uses no Steam features; Steam will simply be one place to get it.</p></details>
-        <details><summary>Is there multiplayer?</summary><p>Yes, in the browser version. Choose <b>Play with friends</b>, then <b>Host a game</b>, and send your friends the six-character code or the link. Up to four of you share one free-flight sky: ships, hostiles, shots, and anything you knock down, on every world. The story, jobs and contracts stay your own. The host has to stay for the game to go on. Your browsers connect straight to each other, so friends can see each other's internet address: share codes only with people you know. A few strict school or office networks block this kind of connection.</p></details>
-        <details><summary>What happens when my ship is destroyed?</summary><p>It isn't. Your core can't break. When the last engine is shot off you're stranded: guns and jets still work, so you can keep fighting from the hulk or respawn through the shipyard. Score and mission progress carry over. In the story, being stranded never fails a mission.</p></details>
-        <details><summary>How does progression work? Can I get locked out of a mission?</summary><p>Kills, mining and mission clears pay XP and credits; your level decides what the shipyard sells. Placing a part spends credits, removing it refunds them, repairs are free, and Mk I basics cost nothing, so a flyable ship is always buildable. Mission cards quote a recommended power rating, but it's a warning, not a gate.</p></details>
-        <details><summary>Can I share ship designs?</summary><p>Yes. Press C in the shipyard to copy your design as a short ship code, V to paste one. The same code saves your ship between sessions. Parts you haven't unlocked are clamped when you paste.</p></details>
-        <details><summary>How hard is it?</summary><p>Your call. Settings has sliders for asteroid count and speed, hostile and ally counts and NPC skill, with Easy / Normal / Hard presets. In the story the sky scales by act instead; in Free Flight it scales with your level.</p></details>
-        <details><summary>Which platforms?</summary><p>Windows, macOS and Linux (including Steam Deck) are the primary targets. Android and iOS builds have touch controls. You can also play in your browser, right on this page.</p></details>
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══ PRESS ═══ -->
-  <section class="section" id="press">
-    <div class="wrap">
-      <div class="eyebrow">Press kit</div>
-      <h2>Fact sheet</h2>
-      <div class="panel press">
-        <dl>
-          <dt>Title</dt><dd>Starship Craft</dd>
-          <dt>Developer</dt><dd>Ruey Day — solo, open source</dd>
-          <dt>Genre</dt><dd>Space combat · block-based ship building · story campaign</dd>
-          <dt>Platforms</dt><dd>Windows, macOS, Linux / Steam Deck; Android, iOS; browser</dd>
-          <dt>Players</dt><dd>1, or up to 4 in free flight (browser version)</dd>
-          <dt>Release</dt><dd>v1.0 in development · Steam release next</dd>
-          <dt>Price</dt><dd>TBA</dd>
-          <dt>Engine</dt><dd>Unity 2020.3, built-in render pipeline, everything generated at runtime</dd>
-          <dt>Languages</dt><dd>English</dd>
-          <dt>Source</dt><dd><a href="https://github.com/rueyday/StarshipCraft">github.com/rueyday/StarshipCraft</a></dd>
-        </dl>
-        <div class="eyebrow" style="margin-top: 22px;">In one paragraph</div>
-        <p style="margin-top: 8px; color: var(--muted); font-size: 14.5px; max-width: 78ch;">Starship Craft is a space game where the ship you fly is the ship you built, block by block, and the physics come from where you put the blocks. Fly a 42-mission war across six storm-wrapped worlds with a cast you can talk to and choices that change the missions that follow. There are no art assets at all: every world, hull, storm and sound is generated by code the moment you press Play.</p>
-        <div class="eyebrow" style="margin-top: 22px;">Selling points</div>
-        <ul class="bullets">
-          <li>Design-is-physics ship building: thrust applied at each engine's mount, per-block damage, convex-hull collisions.</li>
-          <li>A six-act story with a hailable cast, reactive dialogue, five consequential choices and two endings.</li>
-          <li>One continuous system; dive through the clouds onto six looping worlds with their own terrain, weather, cities and ruins.</li>
-          <li>Progression with nine parts in three marks, Mk III active abilities, and a sky that scales with you.</li>
-          <li>Entirely procedural: zero textures, models or audio files.</li>
-        </ul>
-        <div class="links">
-          <a class="btn" href="https://github.com/rueyday/StarshipCraft">Source &amp; issues</a>
-          <a class="btn" href="https://github.com/rueyday/StarshipCraft/blob/main/README.md">Manual (README)</a>
-          <a class="btn" href="https://github.com/rueyday/StarshipCraft/blob/main/docs/STORY.md">Full script</a>
-        </div>
-        <p style="margin-top: 16px; font-family: var(--mono); font-size: 12px; color: var(--muted);">Press and streamer contact: open an issue on GitHub.</p>
+        <details><summary>Is it free?</summary><p>The browser version is. A price for Steam is not decided.</p></details>
+        <details><summary>How do I play with friends?</summary><p>In the browser, choose <b>Play with friends</b>, then <b>Host a game</b>, and send the code or link. The game ends when the host leaves. Your browsers connect directly, so friends can see your internet address: share codes only with people you know. Some school and office networks block it.</p></details>
+        <details><summary>What if my ship is destroyed?</summary><p>It can't be, unless you fly into the sun. Even then you keep your design, credits and score.</p></details>
+        <details><summary>Can I get stuck?</summary><p>No. Basic parts and repairs are free, and being stranded never fails a mission.</p></details>
+        <details><summary>Can I move my progress?</summary><p>Yes. Settings has a save code to copy to another browser or computer.</p></details>
+        <details><summary>How hard is it?</summary><p>You choose: easy, normal, hard, or your own mix.</p></details>
+        <details><summary>Is it really all made by code?</summary><p>Yes. Every ship, world, sound and tune is made by code as the game runs.</p></details>
       </div>
     </div>
   </section>
@@ -898,16 +774,16 @@
   <!-- ═══ STATS ═══ -->
   <section class="section" id="stats">
     <div class="wrap">
-      <div class="eyebrow">Telemetry</div>
+      <div class="eyebrow">Numbers</div>
       <h2>By the numbers</h2>
       <div class="stats">
-        <div class="panel stat"><div class="n">0</div><div class="l">art or audio assets</div></div>
-        <div class="panel stat"><div class="n">68</div><div class="l">C# scripts</div></div>
-        <div class="panel stat"><div class="n">34,952</div><div class="l">lines of code</div></div>
-        <div class="panel stat"><div class="n">42</div><div class="l">story missions</div></div>
-        <div class="panel stat"><div class="n">351</div><div class="l">lines of dialogue</div></div>
-        <div class="panel stat"><div class="n">6</div><div class="l">worlds, one sky</div></div>
-        <div class="panel stat"><div class="n">27</div><div class="l">parts in the catalogue</div></div>
+        <div class="panel stat"><div class="n">6</div><div class="l">worlds</div></div>
+        <div class="panel stat"><div class="n">42</div><div class="l">missions</div></div>
+        <div class="panel stat"><div class="n">381</div><div class="l">lines of dialogue</div></div>
+        <div class="panel stat"><div class="n">18</div><div class="l">ship parts</div></div>
+        <div class="panel stat"><div class="n">64</div><div class="l">materials</div></div>
+        <div class="panel stat"><div class="n">54,583</div><div class="l">lines of code</div></div>
+        <div class="panel stat"><div class="n">0</div><div class="l">art files used</div></div>
       </div>
     </div>
   </section>
@@ -915,134 +791,78 @@
   <!-- ═══ UPDATES ═══ -->
   <section class="section" id="updates">
     <div class="wrap">
-      <div class="eyebrow">Mission log</div>
-      <h2>Updates</h2>
-      <p class="lead">Every entry below shipped playable. Full detail lives in the README and the commit log.</p>
+      <div class="eyebrow">Updates</div>
+      <h2>What changed</h2>
       <div class="log">
         <div class="entry">
           <div class="stamp"><span class="v">next</span> · in development</div>
-          <h3>Worlds with people in them</h3>
-          <p>Planet surfaces rebuilt: rolling terrain that wraps with no edge, a curved horizon,
-          cities, towns and ruins, real cloud decks, and a nose-down descent through them. A
-          pause menu that reaches every screen, asteroid hits you can see and hear, and
-          distances in AU. Then you could <b>get out of the ship</b>: walk, ride a speeder, fly a
-          (bad) jetpack, take one of thirty jobs, get repairs, rob a bank and outrun the law.
-          Jump gates between worlds, a map of every planet, ten ready-made ships, and
-          progress that saves in the browser. The worlds doubled in size, split into named
-          regions, and each got <b>its own architecture</b>. Buildings, bridges and the ground
-          can be <b>destroyed</b>. Ships gained a basic shield, homing missiles, flares and
-          auto-aim, and the story now walks through all of it. The old co-op made way for something simpler: in the browser, <b>host a game, share a code</b>, and up to four of you fly the same sky.</p>
-          <p>Then everything got <b>bigger and more detailed</b>: a 420-metre carrier with a hangar you can fly into, finer hulls, engines and guns, giant towers on every world's skyline, and deep space worth crossing: a split planetoid, a needle of ice, a broken dreadnought, and a river of stars behind it all.</p>
+          <h3>Craft, crew and capital ships</h3>
+          <p>Crafting with 64 materials and 21 shapes. Capital ships, balance and landing gear. Walking, jobs, bank jobs, races, giants, fleet battles and a sun. Play with friends by code. Music, and every key can be changed.</p>
         </div>
         <div class="entry">
-          <div class="stamp"><span class="v">v1.0</span> · 2026-10-21 </div>
+          <div class="stamp"><span class="v">v1.0</span> · 2026-10-21</div>
           <h3>The Resonant War</h3>
-          <p>The big one. A <b>42-mission story</b> in six acts with a cast you can hail,
-          reactive dialogue, five choices that change later missions, two endings, and
-          capital-ship finales made of subsystems you shoot off. <b>Co-op went online</b>:
-          Steam lobbies, invites and relayed P2P beside LAN, with shared hostiles, shots and
-          damage. The shipyard grew a <b>progression</b>: XP, credits, twelve levels, three
-          new parts (cannons, shields, reactors) and Mk III abilities on everything. Guild
-          contracts for the sandbox, two new worlds (Lumen Vash sings, Umbra Vash doesn't),
-          a new HUD skin, and an optimization pass under it all.</p>
+          <p>The 42-mission story, levels and credits, contracts, two new worlds.</p>
         </div>
+      </div>
+      <details class="more">
+        <summary>Older versions</summary>
+        <div class="log">
         <div class="entry old">
           <div class="stamp"><span class="v">v0.9</span> · 2026-09-05</div>
           <h3>Sound &amp; Signal</h3>
-          <p>The game found its voice: a fully synthesized soundscape — lasers, impacts, your
-          engine's hum, warp transitions — with zero audio files. Combat feel joined it: hit
-          markers, damage-direction indicators, and a lead reticle that shows where to shoot.
-          Ship designs became shareable <b>ship codes</b> (C/V in the shipyard, auto-saved
-          between sessions), and <b>LAN co-op (beta)</b> arrived: player-hosted, no servers —
-          crews see each other's real designs fly.</p>
+          <p>Sound, hit markers, a lead marker, ship codes.</p>
         </div>
         <div class="entry old">
           <div class="stamp"><span class="v">v0.8</span> · 2026-09-04</div>
           <h3>Deep Space</h3>
-          <p>The system tripled in size to 35 km. A fourth world — Emberfall, an ash-and-ember
-          storm over glowing lava pools. Per-world surface laps (4–9 km), three deep asteroid
-          fields including the Graveyard and its wrecked capital ship, turbo raised to 450 m/s,
-          and a nav readout under the radar.</p>
+          <p>A bigger system, Emberfall, three asteroid fields.</p>
         </div>
         <div class="entry old">
           <div class="stamp"><span class="v">v0.7</span> · 2026-08-15</div>
           <h3>The Living System</h3>
-          <p>A blazing sun with halo, rotating globes with drifting cloud shells, carrier nav
-          beacons and runway chevrons, per-world surface dressing, lightning on Korrath,
-          armored gunships worth 900, shipyard engineering panel with balance markers,
-          title cards on every transition.</p>
+          <p>A sun, moving clouds, lightning, gunships.</p>
         </div>
         <div class="entry old">
           <div class="stamp"><span class="v">v0.6</span> · 2026-08-14</div>
           <h3>One Sky</h3>
-          <p>No Man's Sky-style scene swaps: globes in space are doors, surfaces are flat
-          looping worlds with their own weather — dust storm, cloud banks, snow storm.
-          Space went pure zero-g.</p>
+          <p>Fly into planets, each with its own weather.</p>
         </div>
         <div class="entry old">
           <div class="stamp"><span class="v">v0.5</span> · 2026-08-12</div>
           <h3>Saturn</h3>
-          <p>Titanhold: the golden four-band ring with racing debris — beautiful, lethal —
-          plus dust storms and the butterscotch globe.</p>
+          <p>Titanhold and its ring.</p>
         </div>
         <div class="entry old">
           <div class="stamp"><span class="v">v0.4</span> · 2026-08-10</div>
           <h3>Gravity 2.0</h3>
-          <p>Cloud-layer gravity replaced orbital mechanics. Turbo with per-engine heat pools,
-          the carrier with mid-sortie refits, the 3D system map, three camera modes.</p>
+          <p>Cloud-layer gravity, turbo, the carrier, the map.</p>
         </div>
         <div class="entry old">
           <div class="stamp"><span class="v">v0.3</span> · 2026-08-08</div>
           <h3>Marks &amp; Armor</h3>
-          <p>Mk I/II across every component, armor blocks with hit points, anchor lock,
-          armor mode, and the hard rule: you never die — only stranded.</p>
+          <p>Better marks, armor, anchor. You never die.</p>
         </div>
         <div class="entry old">
           <div class="stamp"><span class="v">v0.2</span> · 2026-08-06</div>
           <h3>Shipyard</h3>
-          <p>The block builder: face-raycast placement, convex hull physics,
-          thrust-at-position dynamics, friend-and-foe NPCs, the radar, difficulty settings.</p>
+          <p>The block builder, raiders and allies.</p>
         </div>
         <div class="entry old">
           <div class="stamp"><span class="v">v0.1</span> · 2026-08-04</div>
           <h3>First Light</h3>
-          <p>A dart ship, a field of splitting asteroids, and a score counter. Everything
-          else grew from here.</p>
+          <p>A dart, some asteroids and a score.</p>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══ ROADMAP ═══ -->
-  <section class="section" id="roadmap">
-    <div class="wrap">
-      <div class="eyebrow">Nav computer</div>
-      <h2>Where this is heading</h2>
-      <div class="road">
-        <div class="panel">
-          <h3>Steam release<span class="chip soon">next up</span></h3>
-          <p>The depots and build targets are done; what's left is an App ID,
-          a store page, and uploading. Steam Deck ships with the Linux depot.</p>
         </div>
-        <div class="panel">
-          <h3>Checkpoints &amp; boarding<span class="chip idea">exploring</span></h3>
-          <p>Mid-mission checkpoints inside the long
-          finales, and boarding the <i>Ardent</i> as a walkable deck rather than a landing.</p>
-        </div>
-        <div class="panel">
-          <h3>Packaged builds<span class="chip idea">exploring</span></h3>
-          <p>Notarized desktop builds in the hangar
-          above, and a blueprint gallery for sharing ship codes between pilots.</p>
-        </div>
-      </div>
+      </details>
+      <p class="play-note">Next: the Steam release.</p>
     </div>
   </section>
 
   <footer>
     <div class="wrap">
-      <span>STARSHIP CRAFT · v1.0 · <a href="#updates">mission log</a> · <a href="#roadmap">roadmap</a> · <a href="https://github.com/rueyday/StarshipCraft">github</a></span>
-      <span>Made with Unity 2020.3 · 100% generated at runtime · story and worlds all from code</span>
-      <span class="legal">© 2026 Ruey Day. Starship Craft is an independent, open-source game.</span>
+      <span><a href="https://github.com/rueyday/StarshipCraft/blob/main/README.md">Manual</a> · <a href="https://github.com/rueyday/StarshipCraft">Source</a> · <a href="https://github.com/rueyday/StarshipCraft/issues">Report a problem</a></span>
+      <span class="legal">© 2026 Ruey Day. Made with Unity.</span>
     </div>
   </footer>
 </main>
@@ -1105,6 +925,332 @@
     theater.querySelector("button").addEventListener("click", function () { theater.close(); });
     theater.addEventListener("click", function (e) { if (e.target === theater) theater.close(); });
     theater.addEventListener("close", function () { big.pause(); big.removeAttribute("src"); big.load(); run(); });
+  })();
+
+  // The ship gallery: ship codes ("SC1:x.y.z.part.mark;…", or "SC2:" for the big ones) drawn as blocks, right here.
+  (function () {
+    // Both tables are checked against the game by Tools/headless/run.sh, which
+    // prints the line to paste when one is out of date. PARTS is in code order.
+    var PARTS = [ // name, colour at Mk I, II and III
+      ["Core", "#bfffff", "#bfffff", "#bfffff"],
+      ["Hull", "#758aa8", "#9ec2e5", "#c7c2f2"],
+      ["Armor", "#736e5c", "#9e8c5c", "#d9a64d"],
+      ["Thruster", "#ff8c2e", "#59b2ff", "#bf73ff"],
+      ["Steering", "#33ccbf", "#33ccbf", "#33ccbf"],
+      ["Gun", "#ff665c", "#ff665c", "#ff665c"],
+      ["Cannon", "#e5384d", "#e5384d", "#e5384d"],
+      ["Shield", "#66f2cc", "#66f2cc", "#66f2cc"],
+      ["Reactor", "#ffcc4d", "#ffcc4d", "#ffcc4d"],
+      ["Missile", "#f2f2fa", "#f2f2fa", "#f2f2fa"],
+      ["Laser", "#ff5233", "#ff5233", "#ff5233"],
+      ["Web", "#9eff8c", "#9eff8c", "#9eff8c"],
+      ["Tether", "#ffbd47", "#ffbd47", "#ffbd47"],
+      ["Pulse", "#b880ff", "#b880ff", "#b880ff"],
+      ["Heat", "#ffb21f", "#ffb21f", "#ffb21f"],
+      ["Turret", "#ff5280", "#ff5280", "#ff5280"],
+      ["Hangar", "#599eff", "#599eff", "#599eff"],
+      ["Drive", "#ff6b1a", "#ff6b1a", "#ff6b1a"],
+      ["Landing", "#a8eb4d", "#a8eb4d", "#a8eb4d"],
+    ];
+    // What a hull block can be made of, in code order from 1; clear ones have a fourth pair of digits.
+    var MATS = "#aab0bc #8f96a1 #7d7f86 #3a3a3c #545962 #edf2f6 #e0865d #6faa93 #dbb062 #ffc966 #bcc5d2 #4b69b7 #a56445 #9c9a93 #aaa59f #aa5d4b #b7b7b3 #d7b07d #efede9 #525054 #2e2a35 #5b5964 #b7885b #664937 #d2cebc #a5312c #ddd2b7 #7d543c #e4dbc0 #477893 #d2f4ff3d #3a3c439e #4b8fff66 #ffa54073 #ff7da56b #57e98f6b #b3e4fba8 #6df4e4b2 #ffbc62bf #fff8e9 #ffaa4b #57e9ff #ff3e35 #4bff78 #b062ff #78f4b0 #ff6d31 #ededed #2a2a2c #ce312e #f47d2c #f6ce31 #3a8f4b #2c9398 #3154c5 #743aaa #f478aa #f4c031 #f4f4f4 #3e4045 #2e5443 #fbe0aa #62312e".split(" ");
+    var READY = [ // name, line, level, credits, code
+      ["KESTREL", "Arrowhead interceptor.", 1, 0, "SC1:0.0.3.5.1;0.0.2.1.1;-1.0.1.4.1;0.0.1.1.1;1.0.1.4.1;-1.0.0.1.1;1.0.0.1.1;-2.0.-1.5.1;-1.0.-1.1.1;0.0.-1.1.1;1.0.-1.1.1;2.0.-1.5.1;-3.0.-2.1.1;-2.0.-2.1.1;-1.0.-2.3.1;0.0.-2.3.1;1.0.-2.3.1;2.0.-2.1.1;3.0.-2.1.1;-3.0.-3.4.1;3.0.-3.4.1;0.1.-1.1.1;-2.1.-2.1.1;0.1.-2.3.1;2.1.-2.1.1;-2.1.-3.1.1;2.1.-3.1.1;0.-1.2.18.1;0.-1.0.4.1;0.-1.-1.4.1;-3.-1.-2.18.1;3.-1.-2.18.1;"],
+      ["SALTIRE", "Four wings, five guns.", 1, 0, "SC1:0.0.3.5.1;-1.0.2.4.1;0.0.2.1.1;1.0.2.4.1;0.0.1.1.1;-1.0.-1.1.1;0.0.-1.1.1;1.0.-1.1.1;-1.0.-2.3.1;1.0.-2.3.1;-2.1.-1.1.1;-1.1.-1.1.1;0.1.-1.1.1;1.1.-1.1.1;2.1.-1.1.1;-1.1.-2.3.1;0.1.-2.4.1;1.1.-2.3.1;-2.-1.-1.1.1;-1.-1.-1.1.1;0.-1.-1.1.1;1.-1.-1.1.1;2.-1.-1.1.1;-1.-1.-2.3.1;0.-1.-2.4.1;1.-1.-2.3.1;-3.2.0.5.1;3.2.0.5.1;-3.2.-1.1.1;-2.2.-1.1.1;2.2.-1.1.1;3.2.-1.1.1;-3.2.-2.4.1;3.2.-2.4.1;-3.-2.0.5.1;3.-2.0.5.1;-3.-2.-1.1.1;-2.-2.-1.1.1;2.-2.-1.1.1;3.-2.-1.1.1;-3.-2.-2.4.1;3.-2.-2.4.1;-3.-3.-1.18.1;3.-3.-1.18.1;"],
+      ["STILETTO", "A needle built to race.", 1, 0, "SC1:0.0.5.5.1;0.0.4.1.1;0.0.3.1.1;-1.0.2.4.1;0.0.2.1.1;1.0.2.4.1;0.0.1.1.1;-2.0.0.4.1;-1.0.0.1.1;1.0.0.1.1;2.0.0.4.1;-2.0.-1.1.1;-1.0.-1.1.1;0.0.-1.1.1;1.0.-1.1.1;2.0.-1.1.1;-2.0.-2.3.1;0.0.-2.3.1;2.0.-2.3.1;0.1.0.1.1;0.1.-1.1.1;0.1.-2.3.1;0.-1.0.1.1;0.-1.-1.1.1;0.-1.-2.3.1;0.2.-1.1.1;0.2.-2.4.1;0.-2.0.18.1;0.-2.-1.1.1;0.-2.-2.4.1;"],
+      ["UNDERTOW", "Manta with armed horns.", 1, 0, "SC1:-4.0.2.5.1;4.0.2.5.1;-4.0.1.1.1;-3.0.1.1.1;3.0.1.1.1;4.0.1.1.1;-3.0.0.1.1;-2.0.0.1.1;-1.0.0.1.1;1.0.0.1.1;2.0.0.1.1;3.0.0.1.1;-3.0.-1.1.1;-2.0.-1.1.1;-1.0.-1.1.1;0.0.-1.1.1;1.0.-1.1.1;2.0.-1.1.1;3.0.-1.1.1;-2.0.-2.3.1;-1.0.-2.3.1;0.0.-2.1.1;1.0.-2.3.1;2.0.-2.3.1;0.0.-3.1.1;0.0.-4.4.1;-4.1.1.4.1;4.1.1.4.1;-1.1.0.4.1;1.1.0.4.1;0.1.-1.1.1;-4.-1.1.4.1;4.-1.1.4.1;-3.-1.0.18.1;3.-1.0.18.1;"],
+      ["OXBOW", "Twin-boom cargo hauler.", 2, 240, "SC1:-3.0.3.5.1;3.0.3.5.1;-4.0.2.4.1;-3.0.2.1.1;0.0.2.1.1;3.0.2.1.1;4.0.2.4.1;-3.0.1.1.1;-1.0.1.1.1;0.0.1.1.1;1.0.1.1.1;3.0.1.1.1;-3.0.0.1.1;-2.0.0.1.1;-1.0.0.1.1;1.0.0.1.1;2.0.0.1.1;3.0.0.1.1;-3.0.-1.1.1;-1.0.-1.1.1;0.0.-1.1.1;1.0.-1.1.1;3.0.-1.1.1;-4.0.-2.4.1;-3.0.-2.1.1;3.0.-2.1.1;4.0.-2.4.1;-3.0.-3.3.2;3.0.-3.3.2;-3.1.-1.1.1;3.1.-1.1.1;-3.1.-2.1.1;3.1.-2.1.1;-3.1.-3.3.2;3.1.-3.3.2;-3.2.-2.1.1;-2.2.-2.1.1;-1.2.-2.1.1;0.2.-2.1.1;1.2.-2.1.1;2.2.-2.1.1;3.2.-2.1.1;-3.2.-3.4.1;0.2.-3.4.1;3.2.-3.4.1;-3.-1.2.18.1;3.-1.2.18.1;-3.-1.-2.18.1;3.-1.-2.18.1;"],
+      ["LODESTAR", "A gun ring on a spindle.", 4, 1030, "SC1:0.0.3.6.1;0.0.2.1.1;0.0.1.1.1;-3.0.-1.1.2;-2.0.-1.1.1;-1.0.-1.1.1;0.0.-1.1.1;1.0.-1.1.1;2.0.-1.1.1;3.0.-1.1.2;-3.0.-2.3.2;3.0.-2.3.2;-3.1.-1.1.1;0.1.-1.1.1;3.1.-1.1.1;-3.-1.-1.1.1;0.-1.-1.1.1;3.-1.-1.1.1;-3.2.0.5.2;3.2.0.5.2;-3.2.-1.1.1;-2.2.-1.1.1;0.2.-1.1.1;2.2.-1.1.1;3.2.-1.1.1;-3.2.-2.4.2;3.2.-2.4.2;-3.-2.0.5.2;3.-2.0.5.2;-3.-2.-1.1.1;-2.-2.-1.1.1;0.-2.-1.1.1;2.-2.-1.1.1;3.-2.-1.1.1;-3.-2.-2.4.2;3.-2.-2.4.2;-2.3.-1.1.1;-1.3.-1.1.1;0.3.-1.1.2;1.3.-1.1.1;2.3.-1.1.1;0.3.-2.3.2;-2.-3.-1.1.1;-1.-3.-1.1.1;0.-3.-1.1.2;1.-3.-1.1.1;2.-3.-1.1.1;0.-3.-2.3.2;-2.-4.-1.18.1;2.-4.-1.18.1;"],
+      ["MAUL", "Hammerhead gunship.", 5, 1150, "SC1:-4.0.3.6.1;-1.0.3.5.1;1.0.3.5.1;4.0.3.6.1;-4.0.2.2.1;-3.0.2.2.1;-2.0.2.2.1;-1.0.2.1.1;0.0.2.1.1;1.0.2.1.1;2.0.2.2.1;3.0.2.2.1;4.0.2.2.1;-4.0.1.2.1;-1.0.1.1.1;0.0.1.1.1;1.0.1.1.1;4.0.1.2.1;-1.0.-1.1.1;0.0.-1.1.1;1.0.-1.1.1;-1.0.-2.1.1;0.0.-2.1.1;1.0.-2.1.1;0.0.-3.4.2;-4.1.2.4.2;4.1.2.4.2;0.1.1.7.1;-1.1.-1.1.1;0.1.-1.1.1;1.1.-1.1.1;-1.1.-2.1.1;0.1.-2.1.1;1.1.-2.1.1;-1.1.-3.3.2;1.1.-3.3.2;-4.-1.2.4.2;4.-1.2.4.2;-1.-1.-1.1.1;0.-1.-1.1.1;1.-1.-1.1.1;-1.-1.-2.1.1;0.-1.-2.1.1;1.-1.-2.1.1;-1.-1.-3.3.2;1.-1.-3.3.2;-1.-2.-1.18.1;1.-2.-1.18.1;"],
+      ["GREYLAG", "Corvette. Three turrets, long legs.", 5, 1370, "SC2:SCAAAAAPBAAAAAECAAAAABBABAAABBABFABBBABEABBBABDACBBABFADBBABEADRBAAAAABBAAAAABBA3AAABBAAQAABBAADALBBAxAAABBAADABBBAoAAABBA3FABBBAAEABFBAAAAAGBAAAAABBA3FADBBAAEADBBAADAJBBAADADBBAAUAABBAADAMBBAAFABBBAADAABBAAFADBBAADAEBBAADAIBBAfAAABBAfDAA.dcaBAAdchBAAeceBABfcaBAAfchBAAadbBACddYJADddhBAEddiBAFedYNADedlBAGfdYJADfdhBAHfdiBAIidbBACaeXBAJaeYCAKaeaBALaebCAKaedBAMbeZBANbeaCAObecBAPceXIAKcefBAQcegDAKcejBAQcekBARcelBASdeYBAKdebBAKdeeBAKdehBAKdekBALdelBAKdemBACdenBATeeXHAKeefFAKeekBALeelFAKeeqBAUfeYBAKfebBAKfeeBAKfehBAKfekBALfelBAKfemBACfenBATgeXIAKgefBAQgegDAKgejBAQgekBAVgelBAWheZBAXheaCAOhecBAYieXBAJieYCAKieaBALiebCAKiedBAMafZBAZafbBACcfYMAadfXDAKdfaBALdfbGAKdfhBALdfiBAbdfjBASefXPAOefmBAcffXDAKffaBALffbGAKffhBALffiBAdffjBAWgfYMAeifZBAZifbBACdgcBAfdgdBAgdgeBAhegZBABegcBAfegdBAKegeBAheghBABfgcBAffgdBAgfgeBAhehdBAZ."],
+      ["BASTION", "A well-armed brick.", 6, 2440, "SC1:-1.0.3.6.1;0.0.3.5.1;1.0.3.6.1;-2.0.2.2.1;-1.0.2.2.2;0.0.2.2.2;1.0.2.2.2;2.0.2.2.1;-3.0.1.4.3;-2.0.1.1.1;-1.0.1.1.1;0.0.1.1.1;1.0.1.1.1;2.0.1.1.1;3.0.1.4.3;-2.0.0.1.1;-1.0.0.1.1;1.0.0.1.1;2.0.0.1.1;-2.0.-1.1.1;-1.0.-1.1.1;0.0.-1.1.1;1.0.-1.1.1;2.0.-1.1.1;-3.0.-2.4.3;-2.0.-2.1.1;-1.0.-2.1.1;0.0.-2.1.1;1.0.-2.1.1;2.0.-2.1.1;3.0.-2.4.3;-2.0.-3.3.3;-1.0.-3.3.2;1.0.-3.3.2;2.0.-3.3.3;-2.1.2.5.1;-1.1.2.2.2;0.1.2.2.2;1.1.2.2.2;2.1.2.5.1;-2.1.1.1.1;-1.1.1.1.1;0.1.1.1.1;1.1.1.1.1;2.1.1.1.1;-2.1.0.1.1;-1.1.0.1.1;0.1.0.7.1;1.1.0.1.1;2.1.0.1.1;-1.1.-1.1.1;0.1.-1.8.1;1.1.-1.1.1;-1.1.-2.1.1;0.1.-2.1.1;1.1.-2.1.1;0.1.-3.3.2;-1.-1.2.1.1;0.-1.2.1.1;1.-1.2.1.1;-1.-1.1.1.1;0.-1.1.1.1;1.-1.1.1.1;-1.-1.0.1.1;0.-1.0.1.1;1.-1.0.1.1;-1.-1.-1.1.1;0.-1.-1.1.1;1.-1.-1.1.1;0.-1.-2.3.2;-1.-2.2.18.1;1.-2.2.18.1;-1.-2.-1.18.1;1.-2.-1.18.1;"],
+      ["HERON", "Long-necked frigate.", 9, 4310, "SC1:0.0.2.1.2;-1.0.1.1.2;0.0.1.1.2;1.0.1.1.2;-2.0.0.1.2;-1.0.0.1.2;1.0.0.1.2;2.0.0.1.2;-2.0.-1.1.2;-1.0.-1.1.2;0.0.-1.1.2;1.0.-1.1.2;2.0.-1.1.2;-3.0.-2.1.2;-2.0.-2.1.2;-1.0.-2.1.2;0.0.-2.8.2;1.0.-2.1.2;2.0.-2.1.2;3.0.-2.1.2;-3.0.-3.4.3;-1.0.-3.3.3;0.0.-3.1.2;1.0.-3.3.3;3.0.-3.4.3;0.1.4.1.2;0.1.3.1.2;0.1.2.1.2;-1.1.1.1.2;0.1.1.1.2;1.1.1.1.2;-1.1.-1.4.2;0.1.-1.7.2;1.1.-1.4.2;-1.1.-2.3.3;0.1.-2.1.2;1.1.-2.3.3;0.-1.2.18.1;0.-1.0.1.2;0.-1.-1.2.2;-3.-1.-2.18.1;0.-1.-2.4.2;3.-1.-2.18.1;-1.2.6.6.2;0.2.6.5.2;1.2.6.6.2;-1.2.5.2.2;0.2.5.1.2;1.2.5.2.2;-1.2.4.4.3;0.2.4.1.2;1.2.4.4.3;"],
+      ["LONGHALL", "Pocket carrier. Land on it.", 9, 6220, "SC2:SDAAAAAPBAAAAAQBAAAAABBABDAOBBABAAABBABFABBBABEABBBAyAAABBABDABBBABDACBBABDADBBABFADBBABEADBBABDAGBBAADAMRBAAAAABBAAAAABBAAQAABBAoBAAQCAAAAAECAAAAABBAoAAABBAAFABBBAAEABBBAADABFCAAAAAJBAAAAABBAADADBBAAFADBBAAEADBBAADAEPCAAAAADCAAAAAEBAAAAARCAAAAABBAADACIBAAAAAHBAAAAABBAxAAABBAxFABBBAxEABBBAwAAABBAxDABBBAxDADBBAxFADBBAxEADBBAADAIBBAADAABBAfAAABBAfDAABBAASAABBAyRAA.ccRBAAccWBABccjBABccoBAAeceBACgcRBAAgcWBABgcjBABgcoBAAbdPaADcdPZAEcdoBAFcdpBAGddPYAHddnEAEddrBAIddsBAJedPdAEedsBAJfdPYAHfdnEAEfdrBAKfdsBAJgdPZAEgdoBALgdpBAMhdPaANZeQHAOaePBAPaeQCAQaeSBAHaeTCAQaeVBAHaeWBAQaeXBARaejBASaekBATaelBASaeqBAUbeOCAQbeQBAVbeRDAQbeUBAVbeVDAQbeYBAVbeZDAQbecBAVbedDAQbegBAVbehDAQbekBAVbelDAQbeoBAVbepBAQbeqBAWberBAXbesBAUceOBAQceVBAQceeBAQcenBAQcesBAWcetBAXdeOBAQdeVBAQdeeBAQdenBAQdeuBAYdevBAZeeOQAQeefQAQeevBAafeOBAQfeVBAQfeeBAQfenBAQfeuBAbfevBAZgeOBAQgeVBAQgeeBAQgenBAQgesBAcgetBAdheOCAQheQBAVheRDAQheUBAVheVDAQheYBAVheZDAQhecBAVhedDAQhegBAVhehDAQhekBAVhelDAQheoBAVhepBAQheqBAcherBAdhesBAUiePBAPieQCAQieSBAHieTCAQieVBAHieWBAQieXBARiejBASiekBATielBASieqBAUjeQHAeZfnBAfafNBAUafOBADafSBADafWBADafaBADafeBADafiBADafmBADafqBADbfNBAgbfOBAEbfPDAQbfSBAEbfTDAQbfWBAEbfXDAQbfaBAEbfbDAQbfeBAEbffDAQbfiBAEbfjDAQbfmBAEbfnDAQbfqBAFbfrBAXbfsBAhcfNBAicfOBAEcfVBAQcfeBAEcfnBAQcfsBAWcftBAXcfuBAUdfNBAgdfOBAEdfVBAQdfeBAEdfnBAQdfuBAEdfvBAYdfwBAjefNBAgefOBAEefPDAQefSBAEefTBAQefUBAkefVBAQefWBAEefXDAQefaBAEefbDAQefeBAEeffDAQefiBAEefjBAlefkCAQefmBAEefnDAQefqBAEefrDAQefuBAEefvBAQefwBAjffNBAgffOBAEffVBAQffeBAEffnBAQffuBAEffvBAbffwBAjgfNBAigfOBAEgfVBAQgfeBAEgfnBAQgfsBAcgftBAdgfuBAUhfNBAghfOBAEhfPDAQhfSBAEhfTDAQhfWBAEhfXDAQhfaBAEhfbDAQhfeBAEhffDAQhfiBAEhfjDAQhfmBAEhfnDAQhfqBALhfrBAdhfsBAhifNBAUifOBANifSBANifWBANifaBANifeBANifiBANifmBANifqBANjfnBAfZgNFAmZgSBAVZgTFAmZgYBAVZgZFAmZgeBAVZgfFAmZgkBAVZglFAmZgqBAVZgrBAmZgsBAnZgtBAoagNgApagtBAmaguBAnagvBAobgNjAmbgwBAnbgxBAocgNmAmcgzBAqdgNnAmegNCAmegPCApegRDAmegUCApegWDAmegZCApegbDAmegeCApeggDAmegjCApeglDAmegoCApegqDAmegtCApegvDAmegyCApfgNnAmggNmAmggzBArhgNjAmhgwBAshgxBAtigNgApigtBAmiguBAsigvBAtjgNFAmjgSBAVjgTFAmjgYBAVjgZFAmjgeBAVjgfFAmjgkBAVjglFAmjgqBAVjgrBAmjgsBAsjgtBAtZhSBAuZhTCAQZhVBAHZhWCAQZhYBAvjhSBAujhTCAQjhVBAHjhWCAQjhYBAvZiTDAQZiWCAwZiYBAxjiTDAQjiWCAwjiYBAxZjTBAQZjUBAVZjVBAvZjWBAyjjTBAQjjUBAVjjVBAvjjWBAyZkUBABZkWBAzjkUBABjkWBAz."],
+      ["NIGHTSPAN", "One wing, edge to edge.", 11, 8260, "SC1:0.0.3.6.3;-1.0.2.1.3;0.0.2.1.3;1.0.2.1.3;-3.0.1.5.3;-2.0.1.1.3;-1.0.1.1.3;0.0.1.1.3;1.0.1.1.3;2.0.1.1.3;3.0.1.5.3;-3.0.0.1.3;-2.0.0.1.3;-1.0.0.1.3;1.0.0.1.3;2.0.0.1.3;3.0.0.1.3;-4.0.-1.1.3;-3.0.-1.1.3;-2.0.-1.1.3;-1.0.-1.1.3;0.0.-1.7.2;1.0.-1.1.3;2.0.-1.1.3;3.0.-1.1.3;4.0.-1.1.3;-5.0.-2.1.3;-4.0.-2.1.3;-3.0.-2.1.3;-2.0.-2.2.3;-1.0.-2.2.3;0.0.-2.8.2;1.0.-2.2.3;2.0.-2.2.3;3.0.-2.1.3;4.0.-2.1.3;5.0.-2.1.3;-6.0.-3.4.3;-5.0.-3.1.3;-4.0.-3.1.3;-3.0.-3.3.3;-1.0.-3.3.3;1.0.-3.3.3;3.0.-3.3.3;4.0.-3.1.3;5.0.-3.1.3;6.0.-3.4.3;-6.0.-4.4.3;-5.0.-4.1.3;5.0.-4.1.3;6.0.-4.4.3;-1.1.1.4.3;1.1.1.4.3;0.-1.2.18.1;-4.-1.-2.18.1;4.-1.-2.18.1;"],
+      ["MAULSTONE", "Destroyer. Mostly edge.", 11, 10200, "SC2:SDAAAAAPBAAAAAQCAAAAAEDAAAAABBABAAABBABFABBBABEABDCAAAAABBAxAAABBAxDABBBABDACBBAxDADBBABFADBBABEADBBAxDALBBAoFABBBAxEABBBAxFABBBAoAAARCAAAAAGCAAAAAFDAAAAABBAxFADBBAxEADBBAoFADBBAxDAJBBAAAAABBAAFABBBAAEABDDAAAAABBAyAAAJBAAAAARDAAAAABBAADAABBAAFADBBAAEADPCAAAAABBAADAMHBAAAAAICAAAAABBAADAEBBAADAIPDAAAAABBAADALBBAADABBBAfAAABBAADAJBBAADADBBAARAABBAASAABBAySAA.ZcPBAAZcUBABbcYBAAbceBABdclBAAecZBACfclBAAhcYBAAhceBABjcPBAAjcUBABXdMBADXdNFAEXdSBAFXdTBAGYdNJAEYdWBAFYdXBAGZdNNAEZdaBAFZdbBAGadMBAHadNRAEadeBAFadfBAGbdNVAEbdiBAFbdjBAGcdNZAEcdmBAFcdnBAGddNcAIddpBADddqBAJedNeAEedrBAKfdNcAIfdpBADfdqBALgdNZAEgdmBAMgdnBANhdNVAEhdiBAMhdjBANidMBAHidNRAEideBAMidfBANjdNNAEjdaBAMjdbBANkdNJAEkdWBAMkdXBANldMBADldNFAEldSBAMldTBANVePBAOVeQCAIVeSBAPVeTBAQWeOBAOWePHAIWeWBARWeXBAQXeNBAOXeOBAIXeTFAIXeYBASXeZBAIXeaBARXebBAQYeLBATYeMCAIYeTBAIYeYGAIYeeBAPYefBAQZeMBAIZeTBAIZecGAIZeiBARZejBAQaeTBAIaeeBAIaegEAIaekBASaelBAIaemBARaenBAQbeTBAIbeeBAIbekGAIbeqBAPberBAQceTBAIceeBAIceoGAIceuBARcevBAQcewBAUdeTBAIdeeBAIdepBAIdesEAIdewBASdexBAIdeyBARdezBAQde0BAVeeMSAIeefYAIfeTBAIfeeBAIfepBAIfesEAIfewBASfexBAIfeyBAWfezBAXfe0BAVgeTBAIgeeBAIgeoGAIgeuBAWgevBAXgewBAUheTBAIheeBAIhekGAIheqBAYherBAXieTBAIieeBAIiegEAIiekBASielBAIiemBAWienBAXjeMBAIjeTBAIjecGAIjeiBAWjejBAXkeLBATkeMCAIkeTBAIkeYGAIkeeBAYkefBAXleNBAZleOBAIleTFAIleYBASleZBAIleaBAWlebBAXmeOBAZmePHAImeWBAWmeXBAXnePBAZneQCAIneSBAYneTBAXXfMBADXfNDAaXfQBAEXfRBAaXfSBAbXfTBAcYfNDAaYfQBAEYfRFAaYfWBAbYfXBAGZfMBAdZfNDAaZfQBAEZfRGAaZfXBAEZfYCAaZfaBAbZfbBAcafNDAaafQBAEafRGAaafXBAEafYGAaafeBAFaffBAcbfMBAHbfNPAebfcCAabfeBAEbffDAabfiBAbbfjBAcbfkBADcfNDAacfQBAEcfRGAacfXBAEcfYGAacfeBAEcffGAacflBAEcfmBAbcfnBAccfoBADdfMBAddfQBAEdfXBAEdfeBAEdfhEAadflBAEdfmEAadfqBAbdfrBAfefMBAgefNDAaefQBAEefRGAaefXBAEefYGAaefeBAEeffGAaeflBAEefmGAaefsBAEeftBAhffMBAdffQBAEffXBAEffeBAEffhEAafflBAEffmEAaffqBAiffrBAfgfNDAagfQBAEgfRGAagfXBAEgfYGAagfeBAEgffGAagflBAEgfmBAigfnBAjgfoBADhfMBAHhfNPAehfcCAahfeBAEhffDAahfiBAihfjBAjhfkBADifNDAaifQBAEifRGAaifXBAEifYGAaifeBAMiffBAjjfMBAdjfNDAajfQBAEjfRGAajfXBAEjfYCAajfaBAijfbBAjkfNDAakfQBAEkfRFAakfWBAikfXBANlfMBADlfNDAalfQBAElfRBAalfSBAilfTBAjYgSBAkagYBAkbgPPAlbgeBAkbgfBAlcgORAacgfBAbcggBAcdgOWAadgkBAbdglBAcegOKAIegYBAmegZBAIegaBAnegbNAIegoBAhfgOWAafgkBAifglBAjggORAaggfBAigggBAjhgPPAohgeBAkhgfBAoigYBAkkgSBAkchRGAldhQBApdhRCAadhTBAEdhUDAadhXBAhehQBApehSBAaehVBAaehXBAhehdBAkehjBAqfhQBApfhRCAafhTBAEfhUDAafhXBAhghRGAodiRBApdiSDAadiVBAheiRBApeiSDAaeiVBAhfiRBApfiSDAafiVBAhZjSBArZjTBAsajSBAaajTBAtbjSBAabjTBAtcjSBAecjTBAtdjSBAadjTBAtejSBAaejTBAtfjSBAafjTBAtgjSBAegjTBAthjSBAahjTBAtijSBAaijTBAtjjSBAujjTBAvakSBAaakTBAhbkSBApbkTBAhckSBApckTBAhdkSBApdkTBAhekSBAaekTBAhfkSBApfkTBAhgkSBApgkTBAhhkSBAphkTBAhikSBAaikTBAhalSBAwelSBAxilSBAwemSBAy."],
+    ];
+    var CALLED = { Steering: "RCS" }, MOST = 2000, REACH = 30, SHOWN = 24;
+    var hangar = document.getElementById("hangar"), says = document.getElementById("paste-says");
+
+    // Every block a code asks for, as [x, y, z, part, mark, material, shape, turn]. Null if it isn't a code.
+    function plain(code) {
+      var list = code.replace(/^SC1:/, "").split(";").filter(Boolean), out = [];
+      if (list.length > MOST) return null;
+      for (var i = 0; i < list.length; i++) {
+        if (/^T(\.-?\d{1,4}){5}$/.test(list[i])) continue; // how it is balanced: nothing to see
+        if (!/^-?\d{1,4}\.-?\d{1,4}\.-?\d{1,4}\.\d{1,3}\.[123](\.\d{1,3}){0,3}$/.test(list[i])) return null;
+        out.push(list[i].split(".").map(Number));
+      }
+      return out;
+    }
+
+    // The tight form of a big ship: kinds of block, then rows of them (NetCodec.Pack in the game).
+    function packed(code) {
+      var DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+      var f = code.replace(/^SC2:/, "").split("."), kinds = [], out = [], i, n;
+      function one(t, i) { return DIGITS.indexOf(t.charAt(i)); }
+      function two(t, i) { return one(t, i) * 64 + one(t, i + 1); }
+      if (f.length !== 3 || f[0].length % 7 || f[1].length % 6) return null;
+      for (i = 0; i < f[0].length; i += 7) {
+        if (one(f[0], i + 1) < 1 || one(f[0], i + 1) > 3) return null;
+        kinds.push([one(f[0], i), one(f[0], i + 1), two(f[0], i + 2), one(f[0], i + 4), two(f[0], i + 5)]);
+      }
+      for (i = 0; i < f[1].length; i += 6) {
+        var kind = kinds[two(f[1], i + 4)];
+        if (!kind) return null;
+        for (n = 0; n < one(f[1], i + 3); n++)
+          out.push([one(f[1], i) - REACH, one(f[1], i + 1) - REACH, one(f[1], i + 2) - REACH + n].concat(kind));
+        if (out.length > MOST) return null;
+      }
+      return out;
+    }
+
+    // What the game's own reader does: core at the middle, loose blocks dropped. Null if it isn't a ship.
+    function read(code) {
+      var all = new Map([["0,0,0", { x: 0, y: 0, z: 0, part: 0, mk: 1, mat: 0, shape: 0, turn: 0 }]]);
+      var list = /^SC2:/.test(code) ? packed(code) : plain(code);
+      if (!list || !list.length) return null;
+      for (var i = 0; i < list.length; i++) {
+        var n = list[i], key = n[0] + "," + n[1] + "," + n[2], fits = n[3] === 1 || n[3] === 2;
+        if (n[3] < 1) return null;
+        if (key !== "0,0,0") all.set(key, { x: n[0], y: n[1], z: n[2], part: n[3], mk: n[4],
+          mat: fits && n[5] || 0, shape: fits && n[6] < SHAPES.length && n[6] || 0, turn: fits && n[7] || 0 });
+      }
+      var whole = new Map(), next = ["0,0,0"];
+      while (next.length) {
+        var k = next.pop(), b = all.get(k);
+        if (!b || whole.has(k)) continue;
+        whole.set(k, b);
+        [[1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach(function (d) {
+          for (var s = -1; s <= 1; s += 2) next.push((b.x + d[0] * s) + "," + (b.y + d[1] * s) + "," + (b.z + d[2] * s));
+        });
+      }
+      return whole.size > 1 ? whole : null;
+    }
+
+    // ── Shapes, as the game draws them (ShapeMesh.cs) with fewer sides: lists of flat faces ──
+    var h = 0.5, m = -0.5;
+    function ring(n, at) { var r = []; for (var i = 0; i < n; i++) r.push(at(2 * Math.PI * i / n)); return r; }
+    // One outline (z, y pairs) all the way across.
+    function beam(zy) {
+      var l = zy.map(function (p) { return [m, p[1], p[0]]; }), r = zy.map(function (p) { return [h, p[1], p[0]]; });
+      return [l, r].concat(l.map(function (p, i) { var k = (i + 1) % l.length; return [p, r[i], r[k], l[k]]; }));
+    }
+    // Rings joined up, the last one closed (a ring of one point is a tip).
+    function lathe(rings) {
+      var out = [rings[0], rings[rings.length - 1]];
+      for (var i = 1; i < rings.length; i++)
+        for (var k = 0, a = rings[i - 1], b = rings[i]; k < a.length; k++) out.push([a[k], a[(k + 1) % a.length], b[(k + 1) % b.length], b[k]]);
+      return out;
+    }
+    function lying(r, z) { return ring(12, function (a) { return [Math.cos(a) * r, Math.sin(a) * r, z]; }); }
+    function standing(r, y) { return ring(12, function (a) { return [Math.cos(a) * r, y, Math.sin(a) * r]; }); }
+    function arc(f) { return [0, 1, 2, 3, 4].map(function (i) { return f(Math.sin(i * Math.PI / 8), Math.cos(i * Math.PI / 8)); }); }
+    var foot = [[m, m, m], [h, m, m], [h, m, h], [m, m, h]];
+    var ball = [0, 1, 2, 3].map(function (i) { return i * Math.PI / 6; });
+    var MAKE = {
+      Cube: function () { return beam([[m, h], [m, m], [h, m], [h, h]]); },
+      Slab: function () { return beam([[m, 0], [m, m], [h, m], [h, 0]]); },
+      Panel: function () { return beam([[m, -0.25], [m, m], [h, m], [h, -0.25]]); },
+      Wedge: function () { return beam([[m, h], [m, m], [h, m]]); },
+      SlopeLow: function () { return beam([[m, 0], [m, m], [h, m]]); },
+      SlopeHigh: function () { return beam([[m, h], [m, m], [h, m], [h, 0]]); },
+      Blade: function () { return beam([[m, h], [m, m], [h, 0]]); },
+      Corner: function () { var p = [m, h, m]; return [foot].concat(foot.map(function (a, i) { return [a, foot[(i + 1) % 4], p]; })); },
+      InnerCorner: function () {
+        var low = [h, m, h], a = [m, h, m], b = [h, h, m], d = [m, h, h];
+        return [foot, [foot[0], foot[1], b, a], [foot[0], foot[3], d, a], [foot[1], low, b], [foot[3], low, d], [a, b, low], [a, d, low]];
+      },
+      Tip: function () { var o = foot[0], x = foot[1], z = foot[3], y = [m, h, m]; return [[o, x, z], [o, x, y], [o, z, y], [x, y, z]]; },
+      Spike: function () { var p = [0, h, 0]; return [foot].concat(foot.map(function (a, i) { return [a, foot[(i + 1) % 4], p]; })); },
+      Round: function () { return beam([[m, m]].concat(arc(function (s, c) { return [m + s, m + c]; }))); },
+      Cove: function () { return beam([[m, m]].concat(arc(function (s, c) { return [h - c, h - s]; }))); },
+      Cylinder: function () { return lathe([lying(h, m), lying(h, h)]); },
+      Cone: function () { return lathe([standing(h, m), standing(0, h)]); },
+      RoundCorner: function () {
+        var rows = arc(function (s, c) { return arc(function (t, d) { return [m + c * d, m + s, m + c * t]; }); }), o = foot[0], out = [[o].concat(rows[0])];
+        for (var i = 1; i < 5; i++) for (var k = 1; k < 5; k++) out.push([rows[i - 1][k - 1], rows[i - 1][k], rows[i][k], rows[i][k - 1]]);
+        return out.concat([[o].concat(rows.map(function (r) { return r[0]; })), [o].concat(rows.map(function (r) { return r[4]; }))]);
+      },
+      Nose: function () { return lathe(ball.map(function (a) { return lying(h * Math.cos(a), m + Math.sin(a)); })); },
+      Dome: function () { return lathe(ball.map(function (a) { return standing(h * Math.cos(a), m + h * Math.sin(a)); })); },
+      Pole: function () { return lathe([standing(0.2, m), standing(0.2, h)]); },
+      Arch: function () { // seen from over the bow the way through is only its front
+        var way = [];
+        for (var i = 0; i <= 8; i++) way.push([0.4 * Math.cos(i * Math.PI / 8), m + 0.4 * Math.sin(i * Math.PI / 8), h]);
+        return MAKE.Cube().concat([way]);
+      },
+      Fin: function () {
+        var s = [[m, -0.42], [h, -0.42], [-0.15, h], [-0.42, h]];
+        var a = s.map(function (p) { return [-0.05, p[1], p[0]]; }), b = s.map(function (p) { return [0.05, p[1], p[0]]; });
+        return [a, b].concat(a.map(function (p, i) { var k = (i + 1) % 4; return [p, b[i], b[k], a[k]]; }));
+      },
+    };
+    var SHAPES = Object.keys(MAKE), cut = {}; // in code order: checked against the game too
+
+    function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+    function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+    // The faces of a shape that show from over the bow, turned, each with the light it catches.
+    function faces(shape, turn) {
+      var key = shape + "/" + turn;
+      if (cut[key]) return cut[key];
+      // Turn.cs: six ways to point the nose, then quarter turns about it.
+      var nose = [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0], [0, 1, 0], [0, -1, 0]][turn >> 2] || [0, 0, 1];
+      var up = turn < 16 ? [0, 1, 0] : [0, 0, turn < 20 ? -1 : 1];
+      for (var i = turn & 3; i > 0; i--) up = cross(nose, up);
+      var side = cross(up, nose), name = SHAPES[shape], out = [];
+      MAKE[name]().forEach(function (f) {
+        var n = [0, 0, 0], mid = [0, 0, 0];
+        f.forEach(function (p, i) { // Newell's way: holds for a face with a doubled corner
+          var q = f[(i + 1) % f.length];
+          n[0] += (p[1] - q[1]) * (p[2] + q[2]); n[1] += (p[2] - q[2]) * (p[0] + q[0]); n[2] += (p[0] - q[0]) * (p[1] + q[1]);
+          for (var k = 0; k < 3; k++) mid[k] += p[k] / f.length;
+        });
+        var l = Math.sqrt(dot(n, n));
+        if (l < 1e-6) return;
+        // Outward is away from the inside: for a hollow curve and an inner corner that is the corner at the back's foot.
+        var heart = name === "Cove" || name === "InnerCorner" || name === "Corner" || name === "Tip" ? [-0.4, -0.4, -0.4] : name === "Wedge" || name === "SlopeLow" || name === "Round" || name === "RoundCorner" ? [-0.2, -0.4, -0.3] : name === "Dome" || name === "Cone" || name === "Spike" ? [0, -0.4, 0] : name === "Panel" || name === "Slab" ? [0, -0.4, 0] : name === "Blade" ? [0, 0, -0.3] : [0, 0, 0];
+        if (dot(n, [mid[0] - heart[0], mid[1] - heart[1], mid[2] - heart[2]]) < 0) l = -l;
+        var w = [0, 1, 2].map(function (k) { return (n[0] * side[k] + n[1] * up[k] + n[2] * nose[k]) / l; });
+        if (w[0] + w[1] + w[2] < 0.01) return;
+        var lit = 0.3 + 0.18 * Math.max(0, w[0]) + 0.7 * Math.max(0, w[1]) + 0.42 * Math.max(0, w[2]);
+        out.push({
+          way: Math.max(w[0], w[1], w[2]) > 0.99 ? w.map(Math.round) : null, lit: Math.min(1, lit), dark: name === "Arch" && f.length === 9,
+          at: f.map(function (p) { return [0, 1, 2].map(function (k) { return p[0] * side[k] + p[1] * up[k] + p[2] * nose[k]; }); }),
+        });
+      });
+      // Furthest first, for the shapes that hide part of themselves.
+      function away(f) { return f.at.reduce(function (t, p) { return t + p[0] + p[1] + p[2]; }, 0) / f.at.length; }
+      return cut[key] = out.sort(function (a, b) { return a.dark - b.dark || away(a) - away(b); });
+    }
+
+    function shade(hex, by) {
+      return "rgba(" + [1, 3, 5].map(function (i) { return Math.round(parseInt(hex.substr(i, 2), 16) * by); }) + "," + (hex.length > 7 ? parseInt(hex.substr(7, 2), 16) / 255 : 1) + ")";
+    }
+
+    // From above the bow, nose to the lower right. Furthest blocks first.
+    function draw(cv, ship) {
+      var W = cv.width = 640, H = cv.height = Math.round(W * 2 / 3), cx = cv.getContext("2d");
+      var C = 0.866, blocks = Array.from(ship.values());
+      function X(x, z) { return (z - x) * C; }
+      function Y(x, y, z) { return (x + z) * 0.5 - y; }
+      var l = 1e9, r = -1e9, t = 1e9, b = -1e9;
+      blocks.forEach(function (o) {
+        l = Math.min(l, X(o.x, o.z) - C); r = Math.max(r, X(o.x, o.z) + C);
+        t = Math.min(t, Y(o.x, o.y, o.z) - 1); b = Math.max(b, Y(o.x, o.y, o.z) + 1);
+      });
+      var u = Math.min(W * 0.92 / (r - l), H * 0.92 / (b - t), 54);
+      var ox = W / 2 - (l + r) / 2 * u, oy = H / 2 - (t + b) / 2 * u;
+      function face(o, colour, corners) {
+        cx.beginPath();
+        corners.forEach(function (c) {
+          var x = o.x + c[0], y = o.y + c[1], z = o.z + c[2];
+          cx.lineTo(ox + X(x, z) * u, oy + Y(x, y, z) * u);
+        });
+        cx.closePath();
+        cx.fillStyle = colour; cx.fill(); cx.stroke();
+      }
+      cx.lineWidth = Math.max(0.35, u * 0.05); cx.lineJoin = "round"; cx.strokeStyle = u < 9 ? "rgba(4,7,15,0.45)" : "#04070F";
+      function tint(o) {
+        var c = o.mat && MATS[o.mat - 1];
+        return c ? o.part === 2 ? c.slice(0, 7) : c : (PARTS[o.part] || PARTS[1])[o.mk]; // a part newer than this page is drawn as hull
+      }
+      // A whole, solid block that way hides this face.
+      function hidden(o, w) {
+        var n = ship.get((o.x + w[0]) + "," + (o.y + w[1]) + "," + (o.z + w[2]));
+        return n && !n.shape && tint(n).length < 8;
+      }
+      blocks.sort(function (p, q) { return p.x + p.y + p.z - q.x - q.y - q.z; }).forEach(function (o) {
+        var c = tint(o);
+        faces(o.shape, o.turn).forEach(function (f) {
+          if (!o.shape && hidden(o, f.way)) return;
+          face(o, f.dark ? "#0A0F1C" : shade(c, f.lit), f.at);
+        });
+      });
+    }
+
+    function contents(ship) {
+      var n = {};
+      ship.forEach(function (o) {
+        if (o.part < 2) return;
+        var name = PARTS[o.part] ? PARTS[o.part][0] : "Other";
+        n[name] = (n[name] || 0) + 1;
+      });
+      return Object.keys(n).sort(function (a, b) { return n[b] - n[a]; }).slice(0, 4)
+        .map(function (k) { return n[k] + " " + (CALLED[k] || k); }).join(" · ");
+    }
+
+    function make(tag, text, inside, cls) {
+      var e = document.createElement(tag);
+      if (text) e.textContent = text;
+      if (cls) e.className = cls;
+      inside.appendChild(e);
+      return e;
+    }
+
+    function copy(text, done) {
+      function old() { // no clipboard permission, or a page opened from disk
+        var t = make("textarea", "", document.body);
+        t.value = text; t.style.position = "fixed"; t.style.opacity = "0"; t.select();
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (e) {}
+        t.remove(); done(ok);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, old);
+      else old();
+    }
+
+    function card(name, line, facts, ship, code) {
+      var c = document.createElement("article");
+      c.className = "panel ship";
+      var cv = make("canvas", "", c);
+      cv.setAttribute("role", "img");
+      cv.setAttribute("aria-label", "Picture of the ship " + name);
+      make("h3", name, c);
+      make("p", line, c);
+      make("p", facts, c, "facts");
+      var b = make("button", "Copy code", c, "btn");
+      b.type = "button";
+      b.setAttribute("aria-label", "Copy the code of " + name);
+      b.addEventListener("click", function () {
+        copy(code, function (ok) {
+          b.textContent = ok ? "Copied" : "In the box";
+          if (!ok) { // the browser said no: leave it selected, ready to copy by hand
+            var box = document.getElementById("codes");
+            box.value = code; box.focus(); box.select();
+            says.textContent = "Your browser won't copy for you. The code is in the box: copy it from there.";
+          }
+          setTimeout(function () { b.textContent = "Copy code"; }, 1600);
+        });
+      });
+      draw(cv, ship);
+      return c;
+    }
+
+    READY.forEach(function (p) {
+      var ship = read(p[4]);
+      hangar.appendChild(card(p[0], p[1], "Level " + p[2] + " · " + (p[3] ? p[3].toLocaleString("en") + " cr" : "free") + " · " + ship.size.toLocaleString("en") + " blocks", ship, p[4]));
+    });
+
+    // Codes on their own, or a list of "NAME=code" lines.
+    document.getElementById("paste").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var text = document.getElementById("codes").value, find = /(?:([^=\n;]{1,40})=\s*)?(SC1:[-\dT.;]*|SC2:[-\w]*\.[-\w]*\.[-\w]*)/g, m, good = [], bad = 0;
+      while ((m = find.exec(text)) && good.length < SHOWN) {
+        var ship = read(m[2]);
+        if (ship) good.push([m[1] ? m[1].trim() : "Pasted ship", ship, m[2]]); else bad++;
+      }
+      hangar.querySelectorAll(".pasted").forEach(function (c) { c.remove(); });
+      good.reverse().forEach(function (g) {
+        var c = card(g[0], contents(g[1]), g[1].size + " blocks", g[1], g[2]);
+        c.classList.add("pasted");
+        hangar.insertBefore(c, hangar.firstChild);
+      });
+      says.textContent = good.length ? (good.length > 1 ? good.length + " ships, first in the gallery below." : "There it is, first in the gallery below.") + (bad ? " " + bad + " couldn't be read." : "")
+        : "That isn't a whole ship code. One starts with SC1: or SC2:, and has to be copied whole.";
+      if (good.length) hangar.firstChild.scrollIntoView({ block: "nearest" });
+    });
   })();
 
   // Starfield: slow-drifting, faintly twinkling — static under reduced motion.

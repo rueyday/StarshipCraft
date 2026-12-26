@@ -9,21 +9,23 @@ using UnityEngine;
 // Whoever is first in a patch of sky runs its hostiles (Led), so friends can
 // split up across worlds and each still has a fight. What comes down or gets
 // dug up is shared, kept per world and replayed for whoever arrives later.
-// Rocks, townsfolk, jobs, the police and salvage stay each pilot's own, and the
-// story is for one.
+// The fleet battle (FleetBattle), guild contracts (Teamwork) and some of the work
+// on the ground (Jobs) are flown together. Rocks, townsfolk, the police and
+// salvage stay each pilot's own, and the story is for one.
 public class Crew : MonoBehaviour
 {
     public static Crew Instance { get; private set; }
     public static bool On => Instance != null && Instance.Session.Active && Instance.Session.LocalId >= 0;
     // Set while someone else's doing is being played out here: don't send it back.
     public static bool Applying { get; private set; }
+    public static bool Replaying { get; private set; } // and it happened before we came: nobody is paid for that
 
     public static System.Func<INetTransport> NewTransport = () => new WebTransport();
 
     public NetSession Session { get; private set; } = new NetSession(new WebTransport());
 
     // What a pilot's state says besides where it is.
-    public const int Untouchable = 1, Walking = 2, Stranded = 4;
+    public const int Untouchable = 1, Walking = 2, Stranded = 4, Busy = 8;
 
     class Npc
     {
@@ -51,11 +53,15 @@ public class Crew : MonoBehaviour
     readonly float[] state = new float[10];
     float npcT, walkT, textT;
     int npcSeq, blocksSent = -1;
+    double hullNext;
     bool was, led;
     SurfaceWorld replayed;
     const double Stale = 3.0;   // seconds without news
     const float Patch = 1800f;  // metres: this close, one of you runs the hostiles
-    const int MostWrecks = 600; // remembered per world
+    const int MostWrecks = 2000; // remembered per world: a capital and its towns are 700 pieces, and then the craters
+    const int MostNpcs = 200;   // of everybody's together: far more than any sky holds
+    const int MostShots = 90;   // drawn a frame; more than that is a backlog, and old news
+    const int MostBolts = 300, MostMissiles = 48; // in the air at once before friends' stop being added
 
     void Awake() { Instance = this; }
     void OnDestroy() { Session.Shutdown(); }
@@ -77,6 +83,8 @@ public class Crew : MonoBehaviour
     {
         Leave();
         Session = new NetSession(NewTransport());
+        FleetBattle.Fresh();
+        Teamwork.Reset();
         Status = "";
     }
 
@@ -97,6 +105,7 @@ public class Crew : MonoBehaviour
         hullSent.Clear();
         wrecks.Clear();
         Lines.Clear();
+        Teamwork.Reset();
         Heading = "";
         blocksSent = -1;
         led = false;
@@ -164,9 +173,11 @@ public class Crew : MonoBehaviour
         {
             Pack(me.transform, Targeting.Moving(me));
             mine = state;
-            flags = (me.Invulnerable ? Untouchable : 0) | (gm.Foot != null ? Walking : 0) | (me.ThrusterCount == 0 ? Stranded : 0);
-            if (me.BlockCount != blocksSent)
+            flags = (me.Invulnerable ? Untouchable : 0) | (gm.Foot != null ? Walking : 0) | (me.ThrusterCount == 0 ? Stranded : 0) | (Teamwork.Busy ? Busy : 0);
+            // A capital ship's plan is long, and under fire it changes with every hit.
+            if (me.BlockCount != blocksSent && (!me.Big || blocksSent < 0 || Now >= hullNext))
             {
+                hullNext = Now + 0.5;
                 blocksSent = me.BlockCount;
                 Session.SetLocalShipCode(NetCodec.Encode(me.Blueprint));
             }
@@ -201,8 +212,10 @@ public class Crew : MonoBehaviour
             }
 
         Replay(gm);
+        int shots = 0;
         foreach (string msg in Session.Inbox)
         {
+            if ((msg.StartsWith("F|") || msg.StartsWith("M|") || msg.StartsWith("B|") || msg.StartsWith("E|")) && ++shots > MostShots) continue;
             Applying = true;
             try { Hear(gm, msg.Split('|')); }
             finally { Applying = false; }
@@ -215,6 +228,7 @@ public class Crew : MonoBehaviour
         }
         ShowMates(gm);
         ShowNpcs(gm);
+        Teamwork.Tick(gm);
 
         textT -= Time.unscaledDeltaTime;
         if (textT <= 0f) { textT = 0.25f; Describe(gm); }
@@ -231,13 +245,62 @@ public class Crew : MonoBehaviour
     {
         if (gm.PlayerShip == null) return false;
         Vector3 here = gm.Focus.position;
+        int mine = Rank(Session.LocalId, Teamwork.Busy);
         foreach (var r in Session.Remotes.Values)
-            if (r.id < Session.LocalId && Near(gm, r, here, led ? Patch * 1.4f : Patch) && (r.flags & Walking) == 0) return true;
+            if (Rank(r.id, (r.flags & Busy) != 0) < mine && Near(gm, r, here, led ? Patch * 1.4f : Patch) && (r.flags & Walking) == 0) return true;
+        return false;
+    }
+
+    // A contract or a raid decides what flies around whoever took it, so they come first.
+    static int Rank(int id, bool busy) => busy ? id - 100000 : id;
+
+    // ── For what is done together ────────────────────────────────────────────
+
+    public static int Me => On ? Instance.Session.LocalId : 0;
+    // First, second, third or fourth of those here now; a pilot's number only grows with every return.
+    public static int Seat
+    {
+        get
+        {
+            int n = 0;
+            if (On) foreach (int id in Instance.Session.Remotes.Keys) if (id < Me) n++;
+            return n;
+        }
+    }
+    public static float HitAt { get; private set; } = -99f; // this pilot last hit something a friend runs
+    public static void Say(string msg) { if (On) Instance.Session.SendGame(msg); }
+
+    static bool Flying(NetSession.Remote r, string zone) => r.hasState && r.zone == zone && Now - r.lastRx < Stale;
+
+    // How many pilots come before this one in open space: 0 runs what happens there.
+    public static int Place
+    {
+        get
+        {
+            int n = 0;
+            if (On) foreach (var r in Instance.Session.Remotes.Values) if (r.id < Me && (r.flags & Busy) == 0 && Flying(r, "SPACE")) n++;
+            return n;
+        }
+    }
+
+    public static bool Here(int id) => On && (id == Me || Instance.Session.Remotes.ContainsKey(id));
+
+    // In the same sky and close.
+    public static bool With(int id)
+    {
+        NetSession.Remote r;
+        var gm = GameManager.Instance;
+        return On && gm.PlayerShip != null && Instance.Session.Remotes.TryGetValue(id, out r) && Near(gm, r, gm.Focus.position, Patch);
+    }
+
+    public static bool Anyone(Vector3 near, float reach)
+    {
+        if (On) foreach (var r in Instance.Session.Remotes.Values) if (Near(GameManager.Instance, r, near, reach)) return true;
         return false;
     }
 
     static bool Near(GameManager gm, NetSession.Remote r, Vector3 here, float reach)
-        => r.hasState && r.zone == gm.ZoneName && Now - r.lastRx < Stale && (In(new Vector3(r.px, r.py, r.pz)) - here).sqrMagnitude < reach * reach;
+        => Flying(r, gm.ZoneName) && (In(new Vector3(r.px, r.py, r.pz)) - here).sqrMagnitude < reach * reach;
 
     // A sky with more pilots in it draws more trouble.
     public static int Company
@@ -292,7 +355,7 @@ public class Crew : MonoBehaviour
 
     void SendWalk(GameManager gm)
     {
-        if (gm.Foot == null || !gm.Foot.Outside) return;
+        if (gm.Foot == null || !gm.Foot.Outside || gm.Foot.Aboard) return;
         walkT -= Time.unscaledDeltaTime;
         if (walkT > 0f) return;
         walkT = 0.1f;
@@ -312,6 +375,7 @@ public class Crew : MonoBehaviour
     {
         if (!On) return;
         string who = Instance.Name(avatar);
+        if (avatar.PlayerHitTime == Time.time) HitAt = Time.time; // mine, not a wingman's
         if (who != "-") Send("D", who + "|" + hits + "|" + Text(avatar.transform.InverseTransformPoint(at)));
     }
 
@@ -339,6 +403,7 @@ public class Crew : MonoBehaviour
             Mate m;
             return mates.TryGetValue(id, out m) ? m.ship : null;
         }
+        if (id <= 0) return null; // nobody has been told of it yet, so nobody can mean it
         foreach (var s in gm.Ships) if (s != null && !s.Remote && s.NetId == id) return mine = s;
         Npc n;
         return npcs.TryGetValue(id, out n) ? n.ship : null;
@@ -350,10 +415,30 @@ public class Crew : MonoBehaviour
         Send("F", (int)Side(from.faction) + "|" + GameManager.Instance.ZoneName + "|" + Text(Out(at)) + "|" + Text(vel) + "|" + damage + "|" + IdOf(from));
     }
 
+    // A warship's turret: seen by all, and dealt with here like any raider's shot.
+    public static void Turret(Vector3 at, Vector3 vel)
+    {
+        if (On) Send("F", (int)Faction.Enemy + "|" + GameManager.Instance.ZoneName + "|" + Text(at) + "|" + Text(vel) + "|1|" + TurretShot);
+    }
+    const int TurretShot = -1;
+
     public static void Launched(Ship from, Vector3 at, Vector3 nose, Vector3 vel, int mk, Ship target)
     {
         if (!Sending(from)) return;
         Send("M", (int)Side(from.faction) + "|" + GameManager.Instance.ZoneName + "|" + Text(Out(at)) + "|" + Text(nose) + "|" + Text(vel) + "|" + mk + "|" + IdOf(from) + "|" + Instance.Name(target));
+    }
+
+    // The ship's tools: what the others see of mine, and a push or a web on a ship someone else flies.
+    public static void Geared(int kind, Vector3 from, Vector3 to, int mk)
+    {
+        if (On && !Applying) Send("E", GameManager.Instance.ZoneName + "|" + kind + "|" + Text(Out(from)) + "|" + Text(Out(to)) + "|" + mk);
+    }
+
+    public static void Shoved(Ship avatar, Vector3 by, float web)
+    {
+        if (!On) return;
+        string who = Instance.Name(avatar);
+        if (who != "-") Send("DG", who + "|" + Text(by) + "|" + NetSession.Num(web));
     }
 
     public static void Flared(Ship from) { if (Sending(from)) Send("B", GameManager.Instance.ZoneName + "|" + IdOf(from)); }
@@ -365,6 +450,14 @@ public class Crew : MonoBehaviour
         Instance.hullSent.Remove(s.NetId);
         Send("NX", s.NetId + "|" + (s.HitBy >= 0 ? s.HitBy : Instance.Session.LocalId) + "|" + (s.faction == Faction.Enemy ? s.scoreValue : 0) + "|" +
              GameManager.Instance.ZoneName + "|" + Text(Out(s.transform.position)));
+    }
+
+    // A fighter went back into its hangar: gone from the sky, with nobody to thank.
+    public static void Docked(Ship s)
+    {
+        if (!On || s.Remote || s.NetId == 0) return;
+        Instance.hullSent.Remove(s.NetId);
+        Send("NX", s.NetId + "|-1|0|" + GameManager.Instance.ZoneName + "|" + Text(Out(s.transform.position)));
     }
 
     // A piece of a building came down.
@@ -391,6 +484,7 @@ public class Crew : MonoBehaviour
 
     void Remember(string zone, string msg)
     {
+        if (!System.Array.Exists(GameManager.Instance.PlanetDefs, d => d.name == zone)) return;
         List<string> list;
         if (!wrecks.TryGetValue(zone, out list)) wrecks[zone] = list = new List<string>();
         if (list.Count < MostWrecks) list.Add(msg);
@@ -404,9 +498,9 @@ public class Crew : MonoBehaviour
         replayed = w;
         List<string> list;
         if (w == null || !wrecks.TryGetValue(gm.ZoneName, out list)) return;
-        Applying = true;
-        try { foreach (string msg in list) Alter(gm, w, msg.Split('|'), true); }
-        finally { Applying = false; }
+        Applying = Replaying = true;
+        try { foreach (string msg in list) Alter(gm, w, msg.Split('|'), true); w.CatchUp(); }
+        finally { Applying = Replaying = false; }
     }
 
     static void Alter(GameManager gm, SurfaceWorld w, string[] f, bool quiet)
@@ -438,7 +532,8 @@ public class Crew : MonoBehaviour
             case "NB":
                 if (f.Length < 5 || !int.TryParse(f[2], out a) || !int.TryParse(f[3], out b)) return;
                 Npc n;
-                if (!npcs.TryGetValue(a, out n)) npcs[a] = n = new Npc { r = { id = a, lastRx = Now } };
+                if (!npcs.TryGetValue(a, out n) && npcs.Count >= MostNpcs) return;
+                if (n == null) npcs[a] = n = new Npc { r = { id = a, lastRx = Now } };
                 n.side = b == (int)Faction.Enemy ? Faction.Enemy : Faction.Ally;
                 n.r.shipCode = f[4];
                 break;
@@ -465,7 +560,7 @@ public class Crew : MonoBehaviour
                 {
                     npcs.Remove(a);
                     if (dead.ship != null) { v = dead.ship.Drift; Scrap(gm, dead.ship); } else v = Vector3.zero;
-                    if (f[5] == gm.ZoneName && gm.Flying) gm.CrewKill(In(p), v, dead.side, Mathf.Clamp(pay, 0, 3000), b == Session.LocalId);
+                    if (b >= 0 && dead.shown != null && f[5] == gm.ZoneName && gm.Flying) gm.CrewKill(In(p), v, dead.side, Mathf.Clamp(pay, 0, 3000), b == Session.LocalId);
                 }
                 break;
 
@@ -478,17 +573,34 @@ public class Crew : MonoBehaviour
                 mine.TakeHit(mine.transform.TransformPoint(p), Mathf.Clamp(a, 1, 12));
                 break;
 
+            case "E":
+                if (f.Length < 7 || f[2] != gm.ZoneName || !int.TryParse(f[3], out a) || a < 0 || a >= Gear.Kinds || !Read(f[4], out p) || !Read(f[5], out v) || !int.TryParse(f[6], out b)) return;
+                Gear.Show(a, In(p), In(v), Mathf.Clamp(b, 1, 3));
+                break;
+
+            case "DG":
+                float web;
+                if (f.Length < 5 || !Read(f[3], out v) || !NetSession.Number(f[4], out web)) return;
+                Find(f[2], out mine);
+                if (mine == null || mine == gm.PlayerShip || v.sqrMagnitude > 10000f) return; // raiders only: pilots are friends
+                mine.PlayerHitTime = -99f;
+                mine.HitBy = from;
+                if (web > 0f) mine.Snare(Mathf.Min(web, 8f));
+                else mine.Shove(v);
+                break;
+
             case "F":
-                if (f.Length < 8 || f[3] != gm.ZoneName || !Read(f[4], out p) || !Read(f[5], out v) || !int.TryParse(f[6], out a) || !int.TryParse(f[7], out b) || v.sqrMagnitude < 1f) return;
+                if (f.Length < 8 || f[3] != gm.ZoneName || Bullet.Live.Count >= MostBolts || !Read(f[4], out p) || !Read(f[5], out v) || !int.TryParse(f[6], out a) || !int.TryParse(f[7], out b) || v.sqrMagnitude < 1f) return;
                 ship = Shooter(from, b);
-                Bullet.Spawn(In(p), v, f[2] == "2" ? Faction.Enemy : Faction.Ally, ship != null ? ship.GetComponent<Collider>() : null, a, a > 1 ? 1.6f : 1f).Ghost = true;
+                if (ship != null && ship.Turrets != null) ship.Turrets.Follow(In(p), v);
+                Bullet.Spawn(In(p), v, f[2] == "2" ? Faction.Enemy : Faction.Ally, ship, a, b == TurretShot ? Warship.BoltSize : a > 1 ? 1.6f : 1f).Ghost = true;
                 break;
 
             case "M":
-                if (f.Length < 10 || f[3] != gm.ZoneName || !Read(f[4], out p) || !Read(f[5], out nose) || !Read(f[6], out v) || !int.TryParse(f[7], out a) || !int.TryParse(f[8], out b) || nose.sqrMagnitude < 0.1f) return;
+                if (f.Length < 10 || f[3] != gm.ZoneName || Missile.Live.Count >= MostMissiles || !Read(f[4], out p) || !Read(f[5], out nose) || !Read(f[6], out v) || !int.TryParse(f[7], out a) || !int.TryParse(f[8], out b) || nose.sqrMagnitude < 0.1f) return;
                 ship = Shooter(from, b);
                 Missile.Launch(In(p), nose, v, Mathf.Clamp(a, 1, 3), f[2] == "2" ? Faction.Enemy : Faction.Ally, Find(f[9], out mine),
-                               ship != null ? ship.GetComponent<Collider>() : null).Ghost = true;
+                               ship).Ghost = true;
                 break;
 
             case "B":
@@ -502,11 +614,22 @@ public class Crew : MonoBehaviour
                 if (here) Alter(gm, gm.Surface, f, false);
                 if (f[0] == "X" || f.Length > 5 && f[5] != "0" && f[5] != "1") Remember(f[2], string.Join("|", f));
                 break;
+
+            case "WB": FleetBattle.Hear(BattleNews.Read(f)); break;
+            case "WH": if (f.Length >= 5 && int.TryParse(f[3], out a)) FleetBattle.Hurt(a, f[4]); break;
+            case "CT": Teamwork.Hear(gm, ContractNews.Read(f)); break;
+            case "JB": if (gm.Surface != null && gm.Surface.Jobs != null) gm.Surface.Jobs.Hear(gm, JobNews.Read(f)); break;
+            case "JH":
+                if (f.Length < 5 || !int.TryParse(f[4], out a)) return;
+                Teamwork.Helped(f[3]);
+                if (gm.Surface != null && gm.Surface.Jobs != null) gm.Surface.Jobs.Helped(gm, f[3], a);
+                break;
         }
     }
 
     Ship Shooter(int from, int npc)
     {
+        if (npc < 0) return null;
         Ship mine;
         return Find(npc > 0 ? "N" + npc : "P" + from, out mine);
     }
@@ -526,7 +649,7 @@ public class Crew : MonoBehaviour
         foreach (var r in Session.Remotes.Values)
         {
             Mate m;
-            if (!mates.TryGetValue(r.id, out m)) mates[r.id] = m = new Mate();
+            if (!mates.TryGetValue(r.id, out m)) { mates[r.id] = m = new Mate(); hullSent.Clear(); } // they have seen none of ours
             bool about = gm.Flying && r.hasState && r.zone == gm.ZoneName && Now - r.lastRx < Stale;
             m.ship = Show(gm, m.ship, ref m.shown, r, Faction.Ally, about, Pilot(r.id));
             if (m.ship != null) m.ship.Invulnerable = (r.flags & Untouchable) != 0;
@@ -540,7 +663,14 @@ public class Crew : MonoBehaviour
         foreach (var kv in npcs)
         {
             var n = kv.Value;
-            if (Now - n.r.lastRx > Stale) { Scrap(gm, n.ship); gone.Add(kv.Key); continue; } // its pilot moved on
+            if (Now - n.r.lastRx > Stale)
+            {
+                // Its pilot moved on, or the line hiccuped: a hull is only sent once, so keep what it looks like a while.
+                Scrap(gm, n.ship);
+                n.ship = null;
+                if (Now - n.r.lastRx > 120.0) gone.Add(kv.Key);
+                continue;
+            }
             n.ship = Show(gm, n.ship, ref n.shown, n.r, n.side, gm.Flying && n.r.hasState && n.r.zone == gm.ZoneName, "NPC");
         }
         foreach (int id in gone) npcs.Remove(id);
@@ -556,7 +686,7 @@ public class Crew : MonoBehaviour
         if (ship == null || shown != r.shipCode)
         {
             var bp = NetCodec.Decode(r.shipCode);
-            if (bp == null) return ship;
+            if (bp == null) { r.shipCode = ""; return ship; } // no ship at all: don't read it again every frame
             shown = r.shipCode;
             if (ship == null || !ship.Match(bp)) // lost blocks fly off; anything else is a new hull
             {
@@ -585,7 +715,7 @@ public class Crew : MonoBehaviour
 
     void ShowWalker(GameManager gm, Mate m, NetSession.Remote r)
     {
-        bool about = gm.Surface != null && gm.Flying && r.walkZone == gm.ZoneName && (r.flags & Walking) != 0 && Now - r.lastWalk < 1.5;
+        bool about = gm.Flying && r.walkZone == gm.ZoneName && (r.flags & Walking) != 0 && Now - r.lastWalk < 1.5;
         if (!about)
         {
             if (m.walker != null) Destroy(m.walker.gameObject);

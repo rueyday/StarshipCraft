@@ -279,6 +279,7 @@ public class SpacePlanet : MonoBehaviour
         var debris = new Mesh { name = "RingDebris" };
         debris.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
         debris.CombineMeshes(pieces, true, true);
+        foreach (var p in pieces) OwnMesh.Free(p.mesh);
         var rocks = new GameObject("RingRocks");
         rocks.transform.SetParent(ring.transform, false);
         rocks.AddComponent<MeshFilter>().mesh = debris;
@@ -335,23 +336,8 @@ public class SpacePlanet : MonoBehaviour
 // aimed at the star, so a planet's limb lights on the sunward side.
 public class BillboardGlow : MonoBehaviour
 {
-    static Vector3 sunTravel = Vector3.zero;
-
-    // The sun is a plain directional Light created by GameManager; find it
-    // once, lazily, so this works whatever the construction order was.
-    static Vector3 SunTravel()
-    {
-        if (sunTravel != Vector3.zero) return sunTravel;
-        sunTravel = Vector3.down;
-        var lights = Object.FindObjectsOfType<Light>();
-        for (int i = 0; i < lights.Length; i++)
-            if (lights[i].type == LightType.Directional)
-            {
-                sunTravel = lights[i].transform.forward;
-                break;
-            }
-        return sunTravel;
-    }
+    // It turns as the pilot flies round the sun (Sun.LateUpdate).
+    static Vector3 SunTravel() => RenderSettings.sun != null ? RenderSettings.sun.transform.forward : Vector3.down;
 
     void LateUpdate()
     {
@@ -460,7 +446,7 @@ public static class WorldArt
     // ── Textures ────────────────────────────────────────────────────────────
 
     const int Res = 256;
-    static Texture2D plateTex, rockTex, haloTex, bandTex, cloudTex;
+    static Texture2D plateTex, rockTex, haloTex, bandTex, cloudTex, waveTex;
 
     // Grey-scale so one sheet serves every tint through the material's colour.
     static Texture2D Make(string texName, int w, int h, Color32[] px, bool tile)
@@ -537,6 +523,40 @@ public static class WorldArt
         rockTex = Make("rock", Res, Res, px, true);
         return rockTex;
     }
+
+    // The face of open water, for Liquid.shader: slope in RG, height in B. Wave
+    // trains running roughly downwind, each a whole number of crests across, so
+    // it tiles; the sines come from one table because this is baked on arrival.
+    public static Texture2D WaveTex()
+    {
+        if (waveTex != null) return waveTex;
+        const int trains = 26;
+        var rng = new System.Random(8);
+        var sin = new float[Res];
+        for (int i = 0; i < Res; i++) sin[i] = Mathf.Sin(i * 2f * Mathf.PI / Res);
+        float[] high = new float[Res * Res], sx = new float[Res * Res], sy = new float[Res * Res];
+        for (int n = 0; n < trains; n++)
+        {
+            float k = 2f * Mathf.Pow(1.115f, n), a = 0.6f + ((float)rng.NextDouble() - 0.5f) * 2.6f;
+            int kx = Mathf.RoundToInt(k * Mathf.Cos(a)), ky = Mathf.RoundToInt(k * Mathf.Sin(a)), at = rng.Next(Res);
+            float len = Mathf.Max(1f, Mathf.Sqrt(kx * kx + ky * ky)), amp = 1f / len;
+            for (int y = 0; y < Res; y++)
+                for (int x = 0; x < Res; x++)
+                {
+                    int p = kx * x + ky * y + at, i = y * Res + x;
+                    float c = sin[(p + Res / 4) & (Res - 1)];
+                    high[i] += amp * sin[p & (Res - 1)];
+                    sx[i] += c * kx / len;
+                    sy[i] += c * ky / len;
+                }
+        }
+        var px = new Color32[Res * Res];
+        for (int i = 0; i < px.Length; i++)
+            px[i] = new Color32(Signed(sx[i] * 0.13f), Signed(sy[i] * 0.13f), Signed(high[i] * 0.75f), 255);
+        waveTex = Make("waves", Res, Res, px, true);
+        return waveTex;
+    }
+    static byte Signed(float v) => (byte)Mathf.Clamp(127.5f + 127.5f * v, 0f, 255f);
 
     // Limb glow for a planet-sized billboard: a soft ring that starts inside
     // the globe's lumpiest silhouette (so mountains can't punch a gap) and
@@ -691,20 +711,6 @@ public static class WorldArt
         m = Build("PlateBox", v, t, uv);
         meshes[key] = m;
         return m;
-    }
-
-    // Same, for geometry sized with random floats. Ground dressing would
-    // otherwise cache a private mesh per boulder and the cache would grow with
-    // every scene rebuild, so snap the UV size to a geometric ladder first —
-    // a tiling error under 50% is invisible on a noise sheet.
-    public static Mesh BoxQ(Vector3 size, float texel)
-        => Box(new Vector3(Snap(size.x), Snap(size.y), Snap(size.z)), texel);
-
-    static float Snap(float v)
-    {
-        float a = Mathf.Abs(v);
-        if (a < 0.5f) return 0.5f;
-        return Mathf.Pow(1.5f, Mathf.Round(Mathf.Log(a) / Mathf.Log(1.5f)));
     }
 
     // Unit XY quad facing +Z, UV 0..1 — the billboard for glow sheets.

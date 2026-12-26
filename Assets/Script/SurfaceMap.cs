@@ -36,7 +36,7 @@ public class SurfaceMap : MonoBehaviour
     bool follow = true, pressed, dragging, pinching, framed;
     Vector2 lastPointer, pressAt;
     float lastPinch, sw = 1280f, sh = 800f, scale = 1f;
-    Rect titleBox, closeBtn, homeBtn, inBtn, outBtn, keyBtn, pinBtn, scaleBox, legendBox, tabBox;
+    Rect titleBox, closeBtn, homeBtn, inBtn, outBtn, keyBtn, pinBtn, scaleBox, legendBox;
     int legend = -1;               // -1: whatever suits the screen
 
     // ── What is on it ────────────────────────────────────────────────────────
@@ -133,8 +133,6 @@ public class SurfaceMap : MonoBehaviour
         name = shown.pinName;
         return true;
     }
-
-    public static void ClearWaypoint() { if (shown != null) shown.Unpin(); }
 
     Vector3 PinSpot()
     {
@@ -253,7 +251,7 @@ public class SurfaceMap : MonoBehaviour
     // ── Input, once a frame while the map is open ────────────────────────────
 
     const float KeyRow = 20f;
-    const int KeyRows = 15;
+    const int KeyRows = 17;
 
     void Layout()
     {
@@ -271,14 +269,10 @@ public class SurfaceMap : MonoBehaviour
         legendBox = !open ? new Rect(-9f, -9f, 0f, 0f)
                   : room && !touch ? new Rect(sw - 180f, sh - tall - 10f, 170f, tall)
                   : new Rect(10f, 108f, 340f, Mathf.Ceil(KeyRows * 0.5f) * KeyRow + 16f); // low screens: two columns under the title
-        // The flight MAP button still answers a finger here (TouchControls.Poll):
-        // show it, so nobody closes the map by starting a drag on it.
-        float s = Mathf.Min(sw, sh);
-        tabBox = touch ? new Rect(sw - s * 0.075f, sh - s * 0.42f, s * 0.1f, s * 0.1f) : new Rect(-9f, -9f, 0f, 0f);
     }
 
     bool OnUi(Vector2 p) => titleBox.Contains(p) || closeBtn.Contains(p) || homeBtn.Contains(p) || inBtn.Contains(p) || outBtn.Contains(p) ||
-                            keyBtn.Contains(p) || pinBtn.Contains(p) || scaleBox.Contains(p) || legendBox.Contains(p) || tabBox.Contains(p);
+                            keyBtn.Contains(p) || pinBtn.Contains(p) || scaleBox.Contains(p) || legendBox.Contains(p);
 
     public void Tick(float uiScale)
     {
@@ -290,7 +284,7 @@ public class SurfaceMap : MonoBehaviour
         Layout();
 
         // Fingers that pan the map also land on hidden flight buttons.
-        TouchControls.AnchorTap = TouchControls.ArmorTap = TouchControls.BlinkTap = TouchControls.FlipTap = false;
+        TouchControls.ClearTaps();
 
         Vector2 pointer = Gui(Input.mousePosition, uiScale);
         if (Input.touchCount >= 2)
@@ -372,7 +366,7 @@ public class SurfaceMap : MonoBehaviour
         if (gm == null) return;
         int marks = world.Landmarks != null ? world.Landmarks.Count : 0;
         int key = world.Towns.Count * 1000 + marks + (world.Finds != null ? world.Finds.Seen * 1000000 : 0) +
-                  (world.Jobs != null ? world.Jobs.DoneCount * 100000 : 0) + peaks.Count;
+                  (world.Jobs != null ? world.Jobs.DoneCount * 100000 : 0) + peaks.Count + world.Lodes.Seen * 7919;
         if (world.Finds != null && lastTally != world.Finds.Tally)
         {
             lastTally = world.Finds.Tally;
@@ -468,6 +462,9 @@ public class SurfaceMap : MonoBehaviour
             bool been = world.Finds == null || world.Finds.Known(r);
             items.Add(new Item { at = r.Home, name = Spaced(r.Name), style = wide, col = new Color(RegionCol.r, RegionCol.g, RegionCol.b, been ? 1f : 0.72f) });
         }
+        Vector3 grid;
+        if (world.Race != null && world.Race.Marker(out grid))
+            items.Add(new Item { at = Metres(grid), name = world.Race.Course.Title, glyph = hoop, px = 24f, style = small, col = Race.Tint, nameTo = 12f });
         if (world.Jobs != null)
             foreach (var o in world.Jobs.Offers)
                 if (!o.Done)
@@ -488,6 +485,9 @@ public class SurfaceMap : MonoBehaviour
             foreach (var m in world.Landmarks)
                 items.Add(new Item { at = m.Home, name = m.Name, glyph = markArt[(int)m.Form], px = 20f, col = MarkCol, style = small,
                                      markTo = m.Form == Landmark.Shape.Arch ? 11f : 19f, nameTo = 7f });
+        foreach (var l in world.Lodes.All) // once you have been near enough to see it glitter
+            if (l.state.seen)
+                items.Add(new Item { at = l.home, name = Loot.Lodes[(int)l.form].name, glyph = gem, px = 17f, col = Lodes.Tint(l), style = small, markTo = 40f, nameTo = 6f });
         foreach (var p in peaks)
             items.Add(new Item { at = p.at, name = p.name, glyph = peak, px = 13f, col = PeakCol, style = fine, markTo = 10f, nameTo = 8f });
         foreach (var t in world.Towns)
@@ -535,11 +535,6 @@ public class SurfaceMap : MonoBehaviour
         GUI.Label(new Rect(22f, y + 36f, scaleBox.width - 20f, 24f), readout2, tiny);
 
         if (legendBox.width > 0f) DrawLegend();
-        if (tabBox.width > 0f)
-        {
-            HudSkin.DrawPanel(tabBox);
-            GUI.Label(new Rect(tabBox.x + 13f, tabBox.center.y - 12f, 24f, 24f), "X", tiny);
-        }
 
         bool close = GUI.Button(closeBtn, "CLOSE", HudSkin.Button);
         if (GUI.Button(homeBtn, "RECENTRE", HudSkin.Button)) { SFX.Ui(SFX.Id.Click); Recentre(false); }
@@ -562,6 +557,7 @@ public class SurfaceMap : MonoBehaviour
         Key(pinArt, PinCol, 22f, "Waypoint");
         Key(target, GoalCol, 20f, "Objective");
         Key(job, Jobs.Tint, 18f, "Work");
+        Key(hoop, Race.Tint, 18f, "Race");
         Key(star, TownCol, 21f, "Capital");
         Key(city, TownCol, 18f, "City");
         Key(square, TownCol, 14f, "Town");
@@ -571,6 +567,7 @@ public class SurfaceMap : MonoBehaviour
         Key(siteArt[(int)Site.Kind.Temple], SiteCol, 21f, "Site");
         Key(query, UnknownCol, 18f, "Uncharted");
         Key(markArt[0], MarkCol, 19f, "Landmark");
+        Key(gem, Color.white, 17f, "Deposit");
         Key(hoop, Gate.Tint, 19f, "Jump gate");
         Key(dot, FoeCol, 12f, "Hostile");
     }
@@ -655,14 +652,14 @@ public class SurfaceMap : MonoBehaviour
         GUI.Label(r, s, faint);
     }
 
-    bool Free(Rect r) => !titleBox.Overlaps(r) && !scaleBox.Overlaps(r) && !legendBox.Overlaps(r) && !closeBtn.Overlaps(r) && !tabBox.Overlaps(r);
+    bool Free(Rect r) => !titleBox.Overlaps(r) && !scaleBox.Overlaps(r) && !legendBox.Overlaps(r) && !closeBtn.Overlaps(r);
 
     void DrawMarks(float mpp, int level)
     {
         var gm = GameManager.Instance;
         // Nothing gets marked underneath a panel.
         takenCount = 0;
-        Take(titleBox); Take(scaleBox); Take(legendBox); Take(tabBox);
+        Take(titleBox); Take(scaleBox); Take(legendBox);
         Take(new Rect(closeBtn.x, closeBtn.y, closeBtn.width, (pinned ? pinBtn : keyBtn).yMax - closeBtn.y));
 
         Vector2 me = Vector2.zero, pinAt = Vector2.zero;
@@ -696,6 +693,14 @@ public class SurfaceMap : MonoBehaviour
                 Vector2 p = Spot(Metres(s.transform.position));
                 if (OnScreen(p, 10f)) Stamp(dot, p, 12f, s.faction == Faction.Enemy ? FoeCol : FriendCol);
             }
+
+        Vector3 beast;
+        if (Colossus.Marker(out beast))
+        {
+            Vector2 p = Spot(Metres(beast));
+            Stamp(target, p, 26f, FoeCol);
+            Name(p, 26f, Colossus.Title, ref beastSize, small, FoeCol);
+        }
 
         // The way there, as the crow flies.
         if (pinned && flying) Dashes(me, me + Flat(pin - Metres(gm.Focus.position)) * new Vector2(1f, -1f) / mpp, PinCol);
@@ -732,7 +737,7 @@ public class SurfaceMap : MonoBehaviour
             Turned(arrow, me, 34f, heading, HudSkin.Cyan);
         }
     }
-    Vector2 goalSize, garageSize, bankSize;
+    Vector2 goalSize, garageSize, bankSize, beastSize;
 
     static float Fade(float upTo, float mpp) => Mathf.Clamp01((upTo - mpp) / (upTo * 0.12f));
 
@@ -892,7 +897,7 @@ public class SurfaceMap : MonoBehaviour
         public string text;
     }
     readonly Dictionary<int, Tile> tiles = new Dictionary<int, Tile>();
-    int fineTiles, bases;
+    int fineTiles;
     bool based;                    // the whole world is on paper
     // A browser has one thread (see Bake); it and phones get the picture a little softer, sooner.
     static bool alone = Web.Active, light = Web.Active || TouchControls.Enabled;
@@ -939,12 +944,6 @@ public class SurfaceMap : MonoBehaviour
     }
 
     IEnumerator work;
-    float bakeMs, worstMs, bakeStart; // kept for the curious: see Report
-
-    // "tiles baked, milliseconds of work each, longest single slice"
-    public string Report() => made + " tiles, " + (bakeMs / Mathf.Max(1, made)).ToString("0.0") + " ms each on the main thread, worst slice " + worstMs.ToString("0.0") +
-                              " ms, " + tiles.Count + " held, level " + Level() + (Missing() ? ", still baking" : ", done");
-    int made;
 
     void Update()
     {
@@ -961,7 +960,7 @@ public class SurfaceMap : MonoBehaviour
             if (work == null) return;
         }
         // Unhurried if the map was closed again before it finished.
-        float start = Time.realtimeSinceStartup, stop = start + (open ? 0.005f : 0.002f), last = start;
+        float stop = Time.realtimeSinceStartup + (open ? 0.005f : 0.002f);
         do
         {
             if (!work.MoveNext())
@@ -970,15 +969,9 @@ public class SurfaceMap : MonoBehaviour
                 int level, x, z;
                 if (Next(open, out level, out x, out z)) work = Bake(level, x, z);
             }
-            float t = Time.realtimeSinceStartup;
-            worstMs = Mathf.Max(worstMs, (t - last) * 1000f);
-            last = t;
         }
-        while (work != null && !waiting && last < stop);
-        bakeMs += (last - start) * 1000f;
+        while (work != null && !waiting && Time.realtimeSinceStartup < stop);
     }
-
-    bool Missing() { int a, b, c; return work != null || Next(true, out a, out b, out c); }
 
     // The tile most wanted: the whole world first, then what is on screen, from
     // the middle out.
@@ -1023,7 +1016,6 @@ public class SurfaceMap : MonoBehaviour
         t.born = Time.unscaledTime;
         t.used = Time.frameCount;
         tiles[KeyOf(t.level, t.x, t.z)] = t;
-        made++;
         if (t.level == Base) return;
         fineTiles++;
         int most = light ? 44 : 120;
@@ -1047,7 +1039,7 @@ public class SurfaceMap : MonoBehaviour
     float cell, gain = 1f, noiseStep;
     byte[] whose;                  // which region, on a coarse grid
     int coarse;
-    Color ground, pad, tall, roofs, ink, trail;
+    Color pad, tall, roofs, ink, trail;
     static float[] noise;
     const int NoiseSize = 256;
 
@@ -1310,7 +1302,7 @@ public class SurfaceMap : MonoBehaviour
         float v = (tileZ + (j - 0.5f) * s) / cell - patchZ;
         int v0 = (int)v;
         float f = v - v0, a, b, c, d;
-        Weights(f, out a, out b, out c, out d);
+        CoarseField.Weights(f, out a, out b, out c, out d);
         float[] line = Scratch(0), steep = Scratch(1);
         int r = v0 * patch;
         for (int x = 0; x < patch; x++)
@@ -1324,7 +1316,7 @@ public class SurfaceMap : MonoBehaviour
             float u = (tileX + (i - 0.5f) * s) / cell - patchX;
             int u0 = (int)u;
             float g = u - u0;
-            Weights(g, out a, out b, out c, out d);
+            CoarseField.Weights(g, out a, out b, out c, out d);
             float h = line[u0 - 1] * a + line[u0] * b + line[u0 + 1] * c + line[u0 + 2] * d;
             int k = j * T + i;
             tH[k] = h;
@@ -1348,15 +1340,6 @@ public class SurfaceMap : MonoBehaviour
         a += (noise[r0 + c1] - a) * fx;
         b += (noise[r1 + c1] - b) * fx;
         return a + (b - a) * fz;
-    }
-
-    static void Weights(float t, out float a, out float b, out float c, out float d)
-    {
-        float t2 = t * t, t3 = t2 * t;
-        a = -0.5f * t3 + t2 - 0.5f * t;
-        b = 1.5f * t3 - 2.5f * t2 + 1f;
-        c = -1.5f * t3 + 2f * t2 + 0.5f * t;
-        d = 0.5f * t3 - 0.5f * t2;
     }
 
     void PaintRow(int j)
@@ -1797,7 +1780,7 @@ public class SurfaceMap : MonoBehaviour
 
     // ── Marks and lettering, made once ───────────────────────────────────────
 
-    static Texture2D arrow, chevron, square, city, star, job, hoop, dot, target, station, query, peak, pinArt, north, rail, road;
+    static Texture2D gem, arrow, chevron, square, city, star, job, hoop, dot, target, station, query, peak, pinArt, north, rail, road;
     static Texture2D[] siteArt, markArt;
     static GUIStyle big, bigLeft, small, tiny, wide, fine, faint;
 
@@ -1822,6 +1805,7 @@ public class SurfaceMap : MonoBehaviour
         star    = Glyph(p => Poly(p, 0f, 0.82f, 0.21f, 0.27f, 0.78f, 0.25f, 0.34f, -0.1f, 0.48f, -0.66f, 0f, -0.35f, -0.48f, -0.66f, -0.34f, -0.1f, -0.78f, 0.25f, -0.21f, 0.27f));
         job     = Glyph(p => { float d = (Mathf.Abs(p.x) + Mathf.Abs(p.y)) * 0.7071f; return Mathf.Max(d - 0.55f, 0.14f - Mathf.Max(Mathf.Abs(p.x) * 1.6f, Mathf.Abs(p.y) * 0.5f) + (p.y > -0.18f && p.y < -0.08f ? -1f : 0f)); });
         hoop    = Glyph(p => Mathf.Abs(p.magnitude - 0.58f) - 0.14f);
+        gem     = Glyph(p => Mathf.Max(Poly(p, 0f, 0.8f, 0.5f, 0.3f, 0.34f, -0.7f, -0.34f, -0.7f, -0.5f, 0.3f), 0.07f - Mathf.Abs(p.x - 0.12f)));
         dot     = Glyph(p => p.magnitude - 0.6f);
         target  = Glyph(p => Mathf.Min(p.magnitude - 0.24f, Mathf.Abs(p.magnitude - 0.68f) - 0.09f));
         station = Glyph(p => Mathf.Max(Box(p, 0f, 0f, 0.62f, 0.62f), -Mathf.Min(Box(p, 0f, 0.2f, 0.4f, 0.17f), Mathf.Min(Box(p, -0.26f, -0.3f, 0.1f, 0.1f), Box(p, 0.26f, -0.3f, 0.1f, 0.1f)))));

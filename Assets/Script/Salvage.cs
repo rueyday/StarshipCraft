@@ -79,6 +79,7 @@ public class Salvage : MonoBehaviour
             if (d < GrabRange)
             {
                 gm.OnSalvageCollected(transform.position);
+                Gather.Take(Loot.Pod, transform.position);
                 Despawn();
                 return;
             }
@@ -92,6 +93,7 @@ public class Salvage : MonoBehaviour
             }
         }
         vel *= 1f - Mathf.Clamp01(dt * 0.4f);     // drift to a stop on its own
+        vel += Sun.Pull(transform.position) * dt;
         transform.position += vel * dt;
         transform.Rotate(Vector3.up, spin * dt, Space.World);
 

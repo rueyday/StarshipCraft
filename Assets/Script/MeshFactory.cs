@@ -255,19 +255,17 @@ public static class MeshFactory
 
     // One mesh containing a cube per occupied grid cell. Assigned to a convex
     // MeshCollider, PhysX cooks it down to the ship's convex hull.
-    public static Mesh BuildHullMesh(IEnumerable<Vector3Int> cells)
+    public static Mesh BuildHullMesh(ShipBlueprint bp)
     {
         var v = new List<Vector3>();
         var uv = new List<Vector2>();
         var t = new List<int>();
-        var src = CubeMesh();
-        var suv = src.uv;
-        foreach (var c in cells)
+        foreach (var kv in bp.Blocks)
         {
+            var src = ShapeMesh.Solid(kv.Value.shape, kv.Value.turn);
             int b = v.Count;
-            foreach (var p in src.vertices) v.Add(p + (Vector3)c);
-            uv.AddRange(suv);
-            foreach (var i in src.triangles) t.Add(b + i);
+            foreach (var p in src.corners) { v.Add(bp.At(p + (Vector3)kv.Key)); uv.Add(Vector2.zero); }
+            foreach (var i in src.tris) t.Add(b + i);
         }
         // collider = true: this mesh is never rendered and is rebuilt every
         // time a block dies, so skip the normal/tangent pass mid-firefight.
@@ -362,6 +360,38 @@ public static class MeshFactory
         var (v, t) = Icosphere(4);
         unitSphere = BuildSphere("Sphere", v, t);
         return unitSphere;
+    }
+
+    // Fine enough that the sun's edge is round from close to.
+    public static Mesh FineSphere()
+    {
+        var (v, t) = Icosphere(5);
+        return BuildSphere("Fine sphere", v, t);
+    }
+
+    // A net of radius 1. The camera sits inside it, where an even sheet of colour
+    // would only tint the whole view.
+    static Mesh dome;
+    public static Mesh DomeMesh()
+    {
+        if (dome != null) return dome;
+        var (v, t) = Icosphere(2);
+        var verts = new List<Vector3>();
+        var tris = new List<int>();
+        for (int i = 0; i < t.Length; i++)
+        {
+            int p = t[i], q = t[i % 3 == 2 ? i - 2 : i + 1];
+            if (p > q) continue; // every edge is met twice, once each way
+            Vector3 side = Vector3.Cross(v[p], v[q]).normalized * 0.006f;
+            int n = verts.Count;
+            verts.Add(v[p] - side); verts.Add(v[p] + side); verts.Add(v[q] + side); verts.Add(v[q] - side);
+            tris.AddRange(new[] { n, n + 1, n + 2, n, n + 2, n + 3 });
+        }
+        dome = new Mesh { name = "Dome" };
+        dome.SetVertices(verts);
+        dome.SetTriangles(tris, 0);
+        dome.RecalculateBounds();
+        return dome;
     }
 
     // Planet terrain: dense icosphere with layered Perlin mountains and

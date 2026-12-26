@@ -6,6 +6,7 @@ using UnityEngine;
 //   below cloudBottom : constant g straight "down"
 //   inside the band   : g fades linearly to zero as you climb
 //   above cloudTop    : hard zero — space stays clean, no long-range wells
+// bar one: the sun, far outside the system (Sun.Pull).
 // What it feels like inside a world's atmosphere (below its cloud top).
 // Aurora is Lumen Vash's singing sky; Quiet is Umbra Vash, where there is no
 // weather at all — a world that has stopped doing anything.
@@ -62,6 +63,6 @@ public static class GravityField
                                     : 1f - band;       // +1 down → 0
             return down * s.g * k;
         }
-        return Vector3.zero;
+        return Sun.Pull(pos); // the one thing in open space that pulls
     }
 }

@@ -21,7 +21,7 @@ public class Missile : MonoBehaviour
     int mk;
     float speed, turn, left, puff;
     Vector3 carried;                       // the launcher's own motion, fading
-    Collider owner;
+    Ship owner;
 
     // By mark: metres a second, degrees a second, hits it deals.
     public static float SpeedOf(int mk) => mk >= 3 ? 175f : mk == 2 ? 160f : 145f;
@@ -50,7 +50,7 @@ public class Missile : MonoBehaviour
         return body = k.Build("Missile");
     }
 
-    public static Missile Launch(Vector3 at, Vector3 nose, Vector3 carried, int mk, Faction side, Ship target, Collider owner)
+    public static Missile Launch(Vector3 at, Vector3 nose, Vector3 carried, int mk, Faction side, Ship target, Ship owner)
     {
         var go = new GameObject("Missile");
         go.transform.SetPositionAndRotation(at, Quaternion.LookRotation(nose));
@@ -82,6 +82,22 @@ public class Missile : MonoBehaviour
     }
 
     void OnDestroy() { Live.Remove(this); }
+
+    // The ship's tools: a web spoils its seeker, a laser sets it off, a pulse sends it back.
+    public void Tangle() { blind = true; speed *= 0.4f; }
+    public void Pop() { Burst(transform.position, null); }
+
+    public void Turn(Ship at)
+    {
+        Side = Faction.Player;
+        Target = at;
+        lure = null;
+        blind = at == null;
+        owner = null;
+        carried = Vector3.zero;
+        left = Fuse + mk;
+        transform.rotation = Quaternion.LookRotation(at != null ? at.transform.position - transform.position : -transform.forward);
+    }
 
     public void Shift(Vector3 by) { transform.position += by; }
 
@@ -149,13 +165,14 @@ public class Missile : MonoBehaviour
         transform.rotation = Quaternion.LookRotation(nose);
         Vector3 step = (nose * speed + carried) * dt;
         RaycastHit hit;
-        if (Physics.SphereCast(me, 0.35f, step.normalized, out hit, step.magnitude, 1, QueryTriggerInteraction.Ignore) && hit.collider != owner)
+        if (Physics.SphereCast(me, 0.35f, step.normalized, out hit, step.magnitude, 1, QueryTriggerInteraction.Ignore) && !(owner != null && hit.rigidbody == owner.Body))
         {
             transform.position = hit.point;
             Burst(hit.point, hit.collider);
             return;
         }
         transform.position = me + step;
+        if (Side == Faction.Enemy && Ship.Sheltered(me, me + step, DamageOf(mk))) { Burst(transform.position, null); return; }
         // Near enough counts.
         if (!Lured && Target != null && (Target.transform.position - transform.position).magnitude < 2.6f) { Burst(transform.position, null); return; }
 
@@ -191,9 +208,11 @@ public class Missile : MonoBehaviour
                 // Two at a time, spread over the hull, so it tears pieces off rather than overkilling one.
                 for (; hits > 0 && s != null && s.Body != null; hits -= 2) s.TakeHit(at + Random.insideUnitSphere * 1.6f, Mathf.Min(2, hits));
             }
+            bool beast = Colossus.Struck(hit, at, Side, DamageOf(mk) * 4f, Ghost);
+            Warship.Struck(hit, at, Side, DamageOf(mk) * 4f, Ghost);
             var rock = hit != null ? hit.GetComponentInParent<Asteroid>() : null;
             if (rock != null && !Ghost) rock.Hit(Side == Faction.Player);
-            if (Side == Faction.Player && gm.Surface != null && hit != null && hit.GetComponentInParent<Ship>() == null)
+            if (!beast && Side == Faction.Player && gm.Surface != null && hit != null && hit.GetComponentInParent<Ship>() == null)
             {
                 var wall = hit.GetComponent<Breakage.Wall>();
                 if (wall == null) gm.Surface.Blast(at, way, Campaign.Digging && mk < 2 ? Grade.Heavy : GradeOf(mk));

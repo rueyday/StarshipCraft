@@ -19,6 +19,7 @@ Shader "StarshipCraft/World"
         _Metallic ("Metallic", Range(0,1)) = 0.05
         _Cloth ("Dullness where the second UV says cloth", Range(0,1)) = 0
         _Strata ("Rock layers on cliffs", Range(0,1)) = 0
+        _Wash ("Waves running up the shore", Range(0,1)) = 0
     }
     SubShader
     {
@@ -32,7 +33,7 @@ Shader "StarshipCraft/World"
 
         sampler2D _MainTex;
         fixed4 _Color, _Emission;
-        half _Glow, _Glossiness, _Metallic, _Strata, _Cloth;
+        half _Glow, _Glossiness, _Metallic, _Strata, _Cloth, _Wash;
 
         struct Input
         {
@@ -74,8 +75,14 @@ Shader "StarshipCraft/World"
             layer *= 1.0 - 0.35 * smoothstep(0.86, 0.97, frac(bed * 2.7));
             tex *= lerp(1.0, layer, cliff);
             o.Albedo = _Color.rgb * IN.color.rgb * tex;
+            // Water runs up the beach and slips back, darkening what it wets.
+            half reach = 0.55 + 0.4 * sin(_Time.y * 0.9 + grain.r * 9.0 + fine.r * 3.0);
+            half shore = _Wash * saturate(1.4 - IN.high.y / 500.0) * saturate(IN.worldNormal.y * 3.0 - 2.0);
+            half damp = shore * saturate((reach + 0.1 - IN.high.x) * 5.0);
+            o.Albedo *= 1.0 - 0.4 * damp;
+            o.Albedo = lerp(o.Albedo, half3(0.75, 0.84, 0.87), shore * 0.7 * fine.r * saturate(1.0 - abs(IN.high.x - reach) * 6.0));
             o.Metallic = _Metallic;
-            o.Smoothness = _Glossiness * (1.0 - _Cloth * IN.high.z);
+            o.Smoothness = lerp(_Glossiness * (1.0 - _Cloth * IN.high.z), 0.75, damp);
             o.Emission = IN.color.rgb * (1.0 - IN.color.a) * _Glow + _Emission.rgb * grain;
             o.Alpha = 1.0;
         }

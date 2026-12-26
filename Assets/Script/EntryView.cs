@@ -26,10 +26,11 @@ public class EntryView : MonoBehaviour
         var v = go.AddComponent<EntryView>();
         v.main = main;
         v.lens = go.AddComponent<Camera>();
+        v.lens.allowHDR = false;
         v.lens.clearFlags = CameraClearFlags.Depth;
         v.lens.cullingMask = 1 << Layer;
         v.lens.depth = main.depth + 1f;
-        v.lens.nearClipPlane = main.nearClipPlane;
+        v.lens.nearClipPlane = 0.3f; // the front sheet hangs at 1.5 m
         v.lens.farClipPlane = 400f;
         v.back = v.Sheet("Cloud behind", 120f, 1000, 0f, out v.cloudMat);
         v.front = v.Sheet("Cloud in front", 1.5f, 4000, 1f, out v.frontMat);
@@ -75,6 +76,8 @@ public class EntryView : MonoBehaviour
             frontMat.SetColor("_Color", cloud.Value);
         }
 
+        // Behind even the biggest hull, from as far back as the camera stands for it.
+        back.localPosition = Vector3.forward * Mathf.Max(120f, 17f * ship.Scale + ship.Reach + 40f);
         Vector3 size = ship.HullSize;
         plasma = FX.EntryPlasma(ship.transform, size);
         glow = new GameObject("Entry glow").AddComponent<Light>();

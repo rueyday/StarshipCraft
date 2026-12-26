@@ -309,8 +309,39 @@ public static class NpcData
         return bp;
     }
 
+    // The Concord builds wide and clean where the Foundry stamps out a block:
+    // a slim spine, a long straight wing, an engine and a gun at each end of it.
+    public static readonly Color ConcordGrey = new Color(0.74f, 0.79f, 0.86f);
+
+    public static ShipBlueprint ConcordBlueprint(int mk, bool heavy)
+    {
+        mk = Mathf.Clamp(mk, 1, BlockDef.MaxMk);
+        int lo = Mathf.Max(1, mk - 1);
+        var bp = new ShipBlueprint();
+        BlockDef hull = new BlockDef(BlockType.Hull, mk), jets = new BlockDef(BlockType.Steering, mk), engine = new BlockDef(BlockType.Thruster, mk);
+        bp.TryAdd(new Vector3Int(0, 0, 1), hull);
+        bp.TryAdd(new Vector3Int(0, 0, 2), jets);
+        bp.TryAdd(new Vector3Int(0, 0, -1), hull);
+        bp.TryAdd(new Vector3Int(0, 0, -2), jets);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            bp.TryAdd(new Vector3Int(s, 0, 0), hull);
+            bp.TryAdd(new Vector3Int(2 * s, 0, 0), hull);
+            bp.TryAdd(new Vector3Int(2 * s, 0, 1), new BlockDef(BlockType.Gun, mk));
+            bp.TryAdd(new Vector3Int(2 * s, 0, -1), engine);
+            if (!heavy) continue;
+            bp.TryAdd(new Vector3Int(3 * s, 0, 0), new BlockDef(BlockType.Armor, mk));
+            bp.TryAdd(new Vector3Int(s, 0, 1), new BlockDef(BlockType.Armor, lo));
+            bp.TryAdd(new Vector3Int(s, 0, -1), engine);
+        }
+        if (heavy) bp.TryAdd(new Vector3Int(0, 1, 1), new BlockDef(BlockType.Cannon, lo));
+        if (mk >= (heavy ? 2 : 3)) bp.TryAdd(new Vector3Int(0, 1, 0), new BlockDef(BlockType.Shield, heavy ? lo : 1));
+        if (heavy && mk >= 2) bp.TryAdd(new Vector3Int(0, -1, 0), new BlockDef(BlockType.Missile, lo));
+        return bp;
+    }
+
     // ── Capital hulls ────────────────────────────────────────────────────────
-    // The finales' bosses: forty-odd blocks, slow, and made of subsystems you
+    // Two of the finales' bosses (the rest are Warships): forty-odd blocks, slow, and made of subsystems you
     // can actually shoot off — engines to pin it, shields to open it, guns
     // and cannons to silence it. Built outward from the core (TryAdd order).
     public static string BossName(string key)
@@ -319,7 +350,6 @@ public static class NpcData
         {
             case "FOUNDRY": return "FOUNDRY BATTERY";
             case "ARDENT":  return "CONCORD CARRIER ARDENT";
-            case "KAST":    return "KAST'S FLAGSHIP";
             default:        return key;
         }
     }
@@ -328,10 +358,10 @@ public static class NpcData
     {
         mk = Mathf.Clamp(mk, 1, BlockDef.MaxMk);
         int lo = Mathf.Max(1, mk - 1);
-        bool kast = key == "KAST", ardent = key == "ARDENT";
+        bool ardent = key == "ARDENT";
         var bp = new ShipBlueprint();
         var hull = new BlockDef(BlockType.Hull, mk);
-        var plate = new BlockDef(BlockType.Armor, kast ? mk : lo);
+        var plate = new BlockDef(BlockType.Armor, lo);
 
         // Spine, nose first, then stern.
         for (int z = 1; z <= 5; z++)  bp.TryAdd(new Vector3Int(0, 0, z), hull);
@@ -364,9 +394,8 @@ public static class NpcData
         // Shield projectors on the dorsal line; reactors below.
         bp.TryAdd(new Vector3Int(0, 1, 0),  new BlockDef(BlockType.Shield, mk));
         bp.TryAdd(new Vector3Int(0, 1, -3), new BlockDef(BlockType.Shield, lo));
-        if (kast) bp.TryAdd(new Vector3Int(0, 1, 3), new BlockDef(BlockType.Shield, mk));
-        bp.TryAdd(new Vector3Int(0, -1, -1), new BlockDef(BlockType.Reactor, kast ? mk : lo));
-        if (kast || ardent) bp.TryAdd(new Vector3Int(0, -1, 2), new BlockDef(BlockType.Reactor, lo));
+        bp.TryAdd(new Vector3Int(0, -1, -1), new BlockDef(BlockType.Reactor, lo));
+        if (ardent) bp.TryAdd(new Vector3Int(0, -1, 2), new BlockDef(BlockType.Reactor, lo));
         // Jets, so it can bring the battery to bear — slowly.
         bp.TryAdd(new Vector3Int(0, -1, 4),  new BlockDef(BlockType.Steering, mk));
         bp.TryAdd(new Vector3Int(0, -1, -3), new BlockDef(BlockType.Steering, mk));

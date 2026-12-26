@@ -90,7 +90,7 @@ public class Settlement : MonoBehaviour
     readonly HashSet<int> fallen = new HashSet<int>(); // buildings knocked down, by part
     public int Fallen => fallen.Count;
     // A friend brought it down.
-    public void Fell(int part, Vector3 way) { if (part < 0) return; if (Raised && part < Walls.Count) Walls.Topple(part, way); else fallen.Add(part); }
+    public void Fell(int part, Vector3 way) { if (part < 0) return; if (Raised && part < Walls.Count && !Crew.Replaying) Walls.Topple(part, way); else fallen.Add(part); }
 
     // Somebody lived there.
     void Outrage(int part, Vector3 at, Grade size)
@@ -325,7 +325,7 @@ public class Settlement : MonoBehaviour
     // Somewhere to stand: a lit ring of studs on the paving.
     static void Mat_(KitMesh k, Vector3 at, float r, Color col)
     {
-        for (int i = 0; i < 16; i++) k.Box(at + KitMesh.Turn(i * 22.5f, Vector3.forward * r), new Vector3(0.7f, 0.1f, 0.16f), i * 22.5f, col);
+        for (int i = 0; i < 16; i++) k.Box(at + KitMesh.Turn(i * 22.5f, Vector3.forward * r), new Vector3(0.7f, 0.2f, 0.16f), i * 22.5f, col);
     }
 
     // A strongroom. The house round it is local work; the step, the great round
@@ -454,8 +454,9 @@ public class Settlement : MonoBehaviour
 
     void Update()
     {
-        if (craft == null || Camera.main == null) return;
-        if ((Camera.main.transform.position - transform.position).sqrMagnitude < 2600f * 2600f) MoveTraffic(Time.time);
+        var cam = Camera.main;
+        if (craft == null || cam == null) return;
+        if ((cam.transform.position - transform.position).sqrMagnitude < 2600f * 2600f) MoveTraffic(Time.time);
     }
 
     void MoveTraffic(float time)

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // All visual effects, generated in code — no textures or prefabs on disk.
-public static class FX
+public static partial class FX
 {
     // ── Faction accent colors ────────────────────────────────────────────────
 
@@ -134,6 +134,7 @@ public static class FX
 
     static byte B(float v) => (byte)(Mathf.Clamp01(v) * 255f);
     static Color32 Gray(float v) => new Color32(B(v), B(v), B(v), 255);
+    static Color32 Gray(float v, float gloss) => new Color32(B(v), B(v), B(v), B(gloss)); // only MatOf's materials read the gloss
 
     static Texture2D MakeTex(Color32[] px, bool linear)
     {
@@ -180,39 +181,40 @@ public static class FX
     {
         var alb = new Color32[TS * TS];
         var hgt = new float[TS * TS];
-        float[] gf = Fine, cf = Coarse;
-        float cs = TS / (float)cells;
         for (int y = 0; y < TS; y++)
             for (int x = 0; x < TS; x++)
             {
-                int cx = (int)(x / cs), cy = (int)(y / cs);
-                float lx = x - cx * cs, ly = y - cy * cs;
-                float bx = Mathf.Min(lx, cs - lx), by = Mathf.Min(ly, cs - ly);
-                float seam  = Mathf.Clamp01(1.7f - Mathf.Min(bx, by));
-                float panel = Hash(cx, cy, seed);
-                float grain = Grain(gf, x, y, cells);
-                float grime = Grain(cf, x, y, cells + 1);
-
-                float tone = 0.99f - panel * 0.11f + (grain - 0.5f) * 0.09f
-                           - Mathf.Max(0f, grime - 0.58f) * 0.4f;
-                float h = 0.62f + panel * 0.1f;
-
-                if (rivets)
-                {
-                    float rs = cs * 0.25f, inset = 3.4f;
-                    bool vert  = bx < by;
-                    float band = vert ? bx : by;
-                    float along = vert ? ly : lx;
-                    float t = Mathf.Abs(Frac(along / rs + 0.5f) - 0.5f) * rs;
-                    float riv = Mathf.Clamp01(1.9f - Mathf.Sqrt((band - inset) * (band - inset) + t * t));
-                    tone += riv * 0.1f;
-                    h    += riv * 0.28f;
-                }
-
-                alb[y * TS + x] = Gray(Mathf.Lerp(tone, 0.58f, seam));
+                float tone, h, seam;
+                Plate(x, y, cells, rivets, seed, out tone, out h, out seam);
+                alb[y * TS + x] = Gray(Mathf.Lerp(tone, 0.58f, seam), 1.75f - (1f - tone) * 5f - seam * 0.5f);
                 hgt[y * TS + x] = Mathf.Lerp(h, 0f, seam);
             }
         return Finish(alb, hgt, null, 3.2f);
+    }
+
+    static void Plate(int x, int y, int cells, bool rivets, int seed, out float tone, out float h, out float seam)
+    {
+        float cs = TS / (float)cells;
+        int cx = (int)(x / cs), cy = (int)(y / cs);
+        float lx = x - cx * cs, ly = y - cy * cs;
+        float bx = Mathf.Min(lx, cs - lx), by = Mathf.Min(ly, cs - ly);
+        seam = Mathf.Clamp01(1.7f - Mathf.Min(bx, by));
+        float panel = Hash(cx, cy, seed);
+        float grain = Grain(Fine, x, y, cells);
+        float grime = Grain(Coarse, x, y, cells + 1);
+
+        tone = 0.99f - panel * 0.11f + (grain - 0.5f) * 0.09f
+             - Mathf.Max(0f, grime - 0.58f) * 0.4f;
+        h = 0.62f + panel * 0.1f;
+        if (!rivets) return;
+        float rs = cs * 0.25f, inset = 3.4f;
+        bool vert  = bx < by;
+        float band = vert ? bx : by;
+        float along = vert ? ly : lx;
+        float t = Mathf.Abs(Frac(along / rs + 0.5f) - 0.5f) * rs;
+        float riv = Mathf.Clamp01(1.9f - Mathf.Sqrt((band - inset) * (band - inset) + t * t));
+        tone += riv * 0.1f;
+        h    += riv * 0.28f;
     }
 
     // Heavy armour slab: chamfered plate edges, gouges and scratches. Reads as
@@ -244,7 +246,7 @@ public static class FX
                 float h = bevel * (0.55f + plate * 0.12f) - (dent - 0.5f) * 0.14f + scratch * 0.05f;
                 float tone = 0.95f - (1f - bevel) * 0.22f - Mathf.Max(0f, dent - 0.55f) * 0.3f
                            + scratch * 0.15f;
-                alb[y * TS + x] = Gray(tone);
+                alb[y * TS + x] = Gray(tone, 1.6f - Mathf.Max(0f, dent - 0.4f) * 2f - (1f - bevel) * 0.5f + scratch * 0.4f - 0.4f);
                 hgt[y * TS + x] = h;
             }
         return Finish(alb, hgt, null, 2.6f);
@@ -267,7 +269,7 @@ public static class FX
                 // stop reading as raised studs and turn into a checkerboard.
                 float dia = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((0.36f - d) / 0.1f));
                 float grain = Grain(gf, x, y, 11);
-                alb[y * TS + x] = Gray(0.78f + dia * 0.2f + (grain - 0.5f) * 0.08f);
+                alb[y * TS + x] = Gray(0.78f + dia * 0.2f + (grain - 0.5f) * 0.08f, 0.55f + dia * 0.45f);
                 hgt[y * TS + x] = dia * 0.6f + grain * 0.06f;
             }
         return Finish(alb, hgt, null, 5f);
@@ -401,7 +403,7 @@ public static class FX
                 float dome = warp ? Mathf.Sin(tv * Mathf.PI) : Mathf.Sin(tu * Mathf.PI);
                 float gap  = warp ? Mathf.Sin(tu * Mathf.PI) : Mathf.Sin(tv * Mathf.PI);
                 float grain = Grain(gf, x, y, 53);
-                alb[y * TS + x] = Gray(0.78f + dome * 0.2f + (grain - 0.5f) * 0.06f);
+                alb[y * TS + x] = Gray(0.78f + dome * 0.2f + (grain - 0.5f) * 0.06f, 0.75f + dome * 0.25f);
                 hgt[y * TS + x] = dome * 0.5f + gap * 0.12f;
             }
         return Finish(alb, hgt, null, 3.2f);
@@ -546,6 +548,7 @@ public static class FX
 
     public static Material BlockMat(Faction f, BlockDef d)
     {
+        if (d.mat > 0) return MatOf(d.mat, d.type == BlockType.Armor);
         Color a = Accent(f);
         Color hi = Color.Lerp(a, Mk3Trim, 0.65f);
         bool mk2 = d.mk == 2;
@@ -594,10 +597,38 @@ public static class FX
                 return mk3 ? Standard(new Color(0.46f, 0.46f, 0.52f), hi * 0.5f, 0.6f, 0.75f, TexPanel, 1.5f)
                      : mk2 ? Standard(new Color(0.42f, 0.44f, 0.48f), a * 0.35f, 0.6f, 0.7f, TexPanel)
                            : Standard(new Color(0.36f, 0.37f, 0.4f), a * 0.25f, 0.55f, 0.6f, TexPlate);
+            case BlockType.Laser: // dark housings lit in the tool's own colour
+            case BlockType.Web:
+            case BlockType.Tether:
+            case BlockType.Pulse:
+            {
+                Color own = Gear.Tint((Gear.Kind)(d.type - BlockType.Laser));
+                return mk3 ? Standard(new Color(0.24f, 0.24f, 0.3f), own * 1.1f, 0.85f, 0.85f, TexCircuit, 1.5f)
+                     : mk2 ? Standard(new Color(0.2f, 0.21f, 0.25f), own * 0.8f, 0.8f, 0.78f, TexCircuit)
+                           : Standard(new Color(0.16f, 0.17f, 0.2f), own * 0.5f, 0.7f, 0.68f, TexCircuit);
+            }
+            case BlockType.Heat: // gold leaf over ribs
+                return mk3 ? Standard(new Color(0.85f, 0.58f, 0.2f), new Color(1f, 0.6f, 0.2f) * 0.12f, 0.95f, 0.86f, TexPanel, 2f)
+                     : mk2 ? Standard(new Color(0.76f, 0.5f, 0.17f), new Color(1f, 0.55f, 0.15f) * 0.08f, 0.93f, 0.8f, TexPanel)
+                           : Standard(new Color(0.62f, 0.4f, 0.15f), new Color(1f, 0.5f, 0.12f) * 0.05f, 0.9f, 0.7f, TexPanel);
             case BlockType.Reactor: // a second reactor face, run hot and amber
                 return mk3 ? Standard(new Color(0.34f, 0.26f, 0.2f), new Color(1f, 0.6f, 0.2f) * 3.4f, 0.3f, 0.9f, TexCore)
                      : mk2 ? Standard(new Color(0.3f, 0.24f, 0.18f), new Color(1f, 0.55f, 0.15f) * 2.8f, 0.3f, 0.85f, TexCore)
                            : Standard(new Color(0.26f, 0.22f, 0.18f), new Color(1f, 0.5f, 0.12f) * 2.2f, 0.3f, 0.8f, TexCore);
+            case BlockType.Turret: // gunmetal
+                return mk3 ? Standard(new Color(0.34f, 0.32f, 0.38f), hi * 0.4f, 0.88f, 0.8f, TexArmor)
+                     : mk2 ? Standard(new Color(0.3f, 0.3f, 0.34f), a * 0.2f, 0.85f, 0.72f, TexArmor)
+                           : Standard(new Color(0.25f, 0.26f, 0.29f), a * 0.1f, 0.8f, 0.62f, TexPlate);
+            case BlockType.Hangar:
+                return Standard(new Color(0.27f, 0.31f, 0.38f), a * (0.08f + 0.05f * d.mk), 0.75f, 0.65f, TexPanel, mk3 ? 2f : 1f);
+            case BlockType.Landing: // worn steel
+                return mk3 ? Standard(new Color(0.33f, 0.32f, 0.38f), hi * 0.06f, 0.88f, 0.76f, TexArmor)
+                     : mk2 ? Standard(new Color(0.33f, 0.36f, 0.41f), a * 0.12f, 0.84f, 0.68f, TexPanel)
+                           : Standard(new Color(0.27f, 0.29f, 0.32f), a * 0.06f, 0.75f, 0.58f, TexPlate);
+            case BlockType.Drive: // scorched, and glowing where it is hottest
+                return mk3 ? Standard(new Color(0.3f, 0.26f, 0.36f), hi * 0.5f, 0.9f, 0.75f, TexVent)
+                     : mk2 ? Standard(new Color(0.26f, 0.28f, 0.34f), a * 0.35f, 0.85f, 0.7f, TexVent)
+                           : Standard(new Color(0.24f, 0.22f, 0.22f), new Color(1f, 0.45f, 0.12f) * 0.3f, 0.8f, 0.6f, TexVent);
             default: // Hull
                 return mk3 ? Standard(new Color(0.5f, 0.52f, 0.62f), hi * 0.22f, 0.9f, 0.85f, TexPanel, 2f)
                      : mk2 ? Standard(new Color(0.42f, 0.46f, 0.55f), a * 0.15f, 0.85f, 0.8f, TexPanel)
@@ -617,6 +648,66 @@ public static class FX
         m.renderQueue = 3000;
         m.color = c;
         return m;
+    }
+
+    // A browser compiles a shader the first time something is drawn with it, and
+    // the game stands still meanwhile: the first shots fired over a planet cost a
+    // new pilot most of a second. Draw one of everything behind the loading page
+    // instead, unseen. Drivers remember it, so later visits pay next to nothing.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void WarmUp()
+    {
+        if (!Web.Active) return;
+        Rehearse();
+        // The studio's lamps are a look of their own: one sheet of pictures for it.
+        foreach (var part in new[] { BlockType.Hull, BlockType.Thruster, BlockType.Steering, BlockType.Gun }) ShipPicture.Block(new BlockDef(part, 1));
+        for (int m = 1; m < Mats.Count; m += 6) ShipPicture.Block(new BlockDef(BlockType.Hull, 1, m, Shape.Cube, 0));
+    }
+
+    public static void Rehearse()
+    {
+        bool fog = RenderSettings.fog;
+        var mode = RenderSettings.fogMode;
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Exponential; // as Weather sets it
+        var root = new GameObject("Rehearsal").transform;
+        var looks = new List<Material>(Resources.LoadAll<Material>("Variants"));
+        int kept = looks.Count;
+        foreach (var name in new[] { "World", "Liquid", "Giant", "Glow", "Gate", "SunFilm", "Mirror", "Glass", "Marker", "EntryCloud", "Warp" })
+            looks.Add(new Material(Shader.Find("StarshipCraft/" + name)));
+        // One row by daylight, one by the light of four shots: the nearest are
+        // drawn as a pass each, the rest go in with the daylight.
+        for (int i = 0; i < looks.Count * 2; i++)
+        {
+            var t = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+            t.SetParent(root, false);
+            t.localPosition = new Vector3(i / 2 * 2f, i % 2 * 60f, 20f);
+            t.GetComponent<Renderer>().sharedMaterial = looks[i / 2];
+        }
+        for (int i = 0; i < 5; i++)
+        {
+            var l = new GameObject("Light").AddComponent<Light>();
+            l.transform.SetParent(root, false);
+            l.transform.localPosition = new Vector3(i * 3f, 60f, 15f);
+            l.type = i == 0 ? LightType.Directional : LightType.Point;
+            if (i > 0) l.range = 40f;
+        }
+        var cam = new GameObject("Eye").AddComponent<Camera>();
+        cam.transform.SetParent(root, false);
+        cam.transform.localPosition = new Vector3(looks.Count, 30f, 0f);
+        cam.orthographic = true;
+        cam.orthographicSize = 50f;
+        cam.depthTextureMode = DepthTextureMode.Depth;
+        cam.targetTexture = RenderTexture.GetTemporary(64, 64, 24);
+        cam.Render();
+        RenderSettings.fog = false; // space and the shipyard's pictures have none, which is a shader of its own
+        cam.Render();
+        RenderTexture.ReleaseTemporary(cam.targetTexture);
+        cam.targetTexture = null;
+        Object.DestroyImmediate(root.gameObject);
+        for (int i = kept; i < looks.Count; i++) Object.DestroyImmediate(looks[i]);
+        RenderSettings.fog = fog;
+        RenderSettings.fogMode = mode;
     }
 
     // Soft radial dot used by every particle system and trail.
@@ -689,7 +780,6 @@ public static class FX
     // Sprites for the particle variants. Alpha-only shapes (white RGB) so the
     // system's own start colour still decides the tint.
     public const string SprPuff = "puff";  // fluffy fbm blob — clouds, dust
-    public const string SprStar = "star";  // pin dot with a faint 4-point flare
     public const string SprHaze = "haze";  // wide soft falloff — nebula, aurora
 
     static readonly Dictionary<string, Texture2D> sprCache = new Dictionary<string, Texture2D>();
@@ -711,14 +801,6 @@ public static class FX
                 {
                     a = Mathf.Clamp01(1f - d);
                     a = a * a * (0.3f + 1.1f * Grain(Coarse, x, y, 5));
-                }
-                else if (key == SprStar)
-                {
-                    float core  = Mathf.Pow(1f - d, 7f);
-                    float fall  = Mathf.Pow(1f - d, 2f);
-                    float cross = (Mathf.Clamp01(1f - Mathf.Abs(u - 0.5f) * 30f)
-                                 + Mathf.Clamp01(1f - Mathf.Abs(v - 0.5f) * 30f)) * fall;
-                    a = Mathf.Clamp01(core + cross * 0.3f);
                 }
                 else // haze
                 {
@@ -1218,7 +1300,6 @@ public static class FX
         return ps;
     }
 
-    // Static field of glowing star particles surrounding the play area.
     // Lumen Vash: slow luminous curtains rising off the singing floor. Big,
     // soft, unhurried — the opposite of every other storm in the game.
     public static ParticleSystem AuroraStorm()
@@ -1259,43 +1340,6 @@ public static class FX
         em.enabled = true;
         em.rateOverTime = 0f;
         return ps;
-    }
-
-    public static void Starfield(Transform parent)
-    {
-        var ps = NewSystem("Starfield", parent, Vector3.zero, ParticleMat(SprStar));
-        var main = ps.main;
-        main.startLifetime   = 1e6f;
-        main.startSpeed      = 0f;
-        main.startSize       = new ParticleSystem.MinMaxCurve(50f, 190f);
-        // Stars get real spectral-class spread instead of one blue-to-cream
-        // lerp: RandomColor picks a point anywhere along the temperature ramp.
-        var ramp = new Gradient();
-        ramp.SetKeys(
-            new[]
-            {
-                new GradientColorKey(new Color(0.62f, 0.75f, 1f), 0f),   // O/B
-                new GradientColorKey(new Color(0.95f, 0.97f, 1f), 0.35f),// A/F
-                new GradientColorKey(new Color(1f, 0.96f, 0.82f), 0.62f),// G
-                new GradientColorKey(new Color(1f, 0.78f, 0.55f), 0.85f),// K
-                new GradientColorKey(new Color(1f, 0.55f, 0.42f), 1f),   // M
-            },
-            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
-        var temp = new ParticleSystem.MinMaxGradient(ramp);
-        temp.mode = ParticleSystemGradientMode.RandomColor;
-        main.startColor      = temp;
-        main.simulationSpace = ParticleSystemSimulationSpace.Local;
-        main.maxParticles    = 1200;
-
-        var shape = ps.shape;
-        shape.shapeType   = ParticleSystemShapeType.Sphere;
-        // Far enough out that hills and towns hide them, inside the far clip.
-        shape.radius      = 22000f;
-        shape.radiusThickness = 0.35f; // hollow-ish shell so stars stay distant
-        ps.GetComponent<ParticleSystemRenderer>().sortingOrder = -20; // behind the sky dome (Weather)
-        ps.Emit(1200);
-
-        DeepSpace.Sky(parent);
     }
 }
 

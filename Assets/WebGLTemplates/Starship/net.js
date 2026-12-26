@@ -5,8 +5,10 @@
 // Plugins/WebGL/Web.jslib. peerjs.min.js loads the first time it is needed.
 (function () {
   "use strict";
-  var PREFIX = "scx26-", LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // nothing that reads like something else
+  var PREFIX = "scx28-", LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // nothing that reads like something else
   var MOST = 3, QUIET = 25000, PATIENCE = 25000;
+  var NOBODY = "Couldn't reach the matchmaker. Check your connection.";
+  var LONGEST = 25000, BACKLOG = 20000; // characters in a message; messages the game hasn't looked at yet
 
   var events = [], peers = {}, broker = null, hosting = false, code = "";
   var status = "", beat = 0, retry = 0, giveUp = 0;
@@ -43,9 +45,9 @@
       if (broker !== mine) return;
       if (e.type === "unavailable-id" && hosting && !live()) { code = random(6); close(mine); open(PREFIX + code, ready); }
       else if (live()) return; // already playing: it can wait
-      else if (e.type === "peer-unavailable") { if (!hosting) fail("No game found with that code. Check it with your friend."); }
+      else if (e.type === "peer-unavailable") { if (!hosting) fail("No game found with that code. Check it, and that you both have the newest page."); }
       else if (e.type === "browser-incompatible") fail("This browser can't connect to friends.");
-      else if (!hosting || status !== "ready") fail("Couldn't reach the matchmaker. Check your connection.");
+      else if (!hosting || status !== "ready") fail(NOBODY);
     });
   }
   function close(b) { try { b.destroy(); } catch (e) {} }
@@ -70,8 +72,11 @@
       p.heard = Date.now();
       if (d === "!") return;                // still here
       if (d === "!bye") gone(p);
-      else if (d === "!full") fail("That game is full.");
-      else if (typeof d === "string") emit("M", id, d);
+      else if (d === "!full") { if (!hosting) fail("That game is full."); }
+      // The marks between events must not come from outside, nor a zero, which would end the lot.
+      else if (typeof d !== "string" || d.length > LONGEST || /[\x00\x1e\x1f]/.test(d)) return;
+      else if (events.length < BACKLOG) emit("M", id, d);
+      else gone(p);                         // nobody talks this much: something is wrong at the other end
     }
     return p;
   }
@@ -96,6 +101,7 @@
     stop();
     hosting = true; code = random(6); status = "Getting a code";
     begin();
+    giveUp = setTimeout(function () { if (status !== "ready") fail(NOBODY); }, PATIENCE); // one that never answers looks like one still thinking
     open(PREFIX + code, function () { status = "ready"; });
   }
   function join(typed) {

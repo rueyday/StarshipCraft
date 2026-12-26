@@ -196,7 +196,7 @@ public class CoarseField
     float At(int r0, int r1, int r2, int r3, int x, float a, float b, float c, float d)
         => v[r0 + x] * a + v[r1 + x] * b + v[r2 + x] * c + v[r3 + x] * d;
 
-    static void Weights(float t, out float a, out float b, out float c, out float d)
+    public static void Weights(float t, out float a, out float b, out float c, out float d)
     {
         float t2 = t * t, t3 = t2 * t;
         a = -0.5f * t3 + t2 - 0.5f * t;

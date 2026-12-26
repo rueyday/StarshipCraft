@@ -28,11 +28,11 @@ public class Bullet : MonoBehaviour
     SphereCollider col;
     TrailRenderer trail;
     Renderer rend;
-    Collider ignored;
+    Ship ignored;
     float age;
 
     public static Bullet Spawn(Vector3 pos, Vector3 velocity, Faction faction,
-                               Collider owner = null, int damage = 1, float scale = 1f, Grade force = Grade.Light)
+                               Ship owner = null, int damage = 1, float scale = 1f, Grade force = Grade.Light)
     {
         Bullet b = pool.Count > 0 ? pool.Pop() : Build();
         b.faction = faction;
@@ -58,7 +58,7 @@ public class Bullet : MonoBehaviour
         b.col.radius = 0.15f * scale;
 
         b.ignored = owner;
-        if (owner != null) Physics.IgnoreCollision(b.col, owner);
+        if (owner != null) owner.Pass(b.col, true);
 
         Live.Add(b);
         return b;
@@ -100,10 +100,29 @@ public class Bullet : MonoBehaviour
         return b;
     }
 
+    // Sent back the way it came, and now one of ours.
+    public void Turn()
+    {
+        faction = Faction.Player;
+        Vector3 back = -rb.velocity;
+        rb.velocity = back;
+        transform.rotation = Quaternion.LookRotation(back);
+        rend.sharedMaterial = BoltMat(faction, damage > 1);
+        Color c = FX.Accent(faction);
+        trail.startColor = c;
+        trail.endColor = new Color(c.r, c.g, c.b, 0f);
+        age = 0f;
+        if (ignored != null) ignored.Pass(col, false); // it can hit the one who fired it
+        ignored = null;
+    }
+
     void Update()
     {
         age += Time.deltaTime;
-        if (age >= Lifetime) Despawn();
+        if (age >= Lifetime) { Despawn(); return; }
+        if (Ship.Dome == null || faction != Faction.Enemy) return;
+        Vector3 now = transform.position; // Ghost: a friend's screen settles that one
+        if (Ship.Sheltered(now - rb.velocity * Mathf.Max(Time.deltaTime, Time.fixedDeltaTime), now, Ghost ? 0 : damage)) Despawn();
     }
 
     void Despawn()
@@ -113,7 +132,7 @@ public class Bullet : MonoBehaviour
         {
             // Drop the pairing explicitly as well as by deactivating, so a
             // recycled bolt can never phase through someone else's hull.
-            if (col != null && col.enabled) Physics.IgnoreCollision(col, ignored, false);
+            ignored.Pass(col, false);
             ignored = null;
         }
         rb.velocity = Vector3.zero;
@@ -179,6 +198,9 @@ public class Bullet : MonoBehaviour
             Despawn();
             return;
         }
+
+        if (Colossus.Struck(col2.collider, col2.GetContact(0).point, faction, Colossus.Worth(damage, force), Ghost)) { Despawn(); return; }
+        if (Warship.Struck(col2.collider, col2.GetContact(0).point, faction, FleetBattle.Bite(Colossus.Worth(damage, force)), Ghost)) { Despawn(); return; }
 
         // Ground and buildings: with a big enough gun they come apart. Only the
         // player's shots do it, or a stray patrol would level the capital.

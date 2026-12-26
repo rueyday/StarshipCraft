@@ -8,9 +8,9 @@
 > data table, and `Assets/Script/Campaign.cs` runs it. If you change a mission
 > here, change it there.
 >
-> **Length target:** ~20 hours. The per-mission minute estimates are design
+> **Length target:** ~22 hours. The per-mission minute estimates are design
 > targets (time to complete at Normal difficulty, first attempt, including the
-> shipyard visit before launch), not measurements. They total ≈ 22 h.
+> shipyard visit before launch), not measurements. That is their sum.
 >
 > **Sections.** The campaign is played in acts; each act is a save-point group
 > and a self-contained escalation. A player can stop after any mission — the
@@ -79,12 +79,12 @@ You are a salvager who is about to notice.
 | **The Carrier** (origin) | — | Home. Act I it's your salvage berth; from Act II it's the Concord carrier *Ardent*; from Act V it's a stolen deck you're hiding on. |
 | **The Graveyard** | — | Your yard. A dead capital ship with a beacon that turns out not to be a distress call. Act I opens and Act V returns here. |
 | **Shatter Field / The Spindle** | — | Rock cover. Training ground, then ambush country. |
-| **Korrath** — 6 km lap | cloud banks, lightning | The Concord's breadbasket. Where you meet the Choir and lose your yard. |
-| **Vessa** — 4 km lap | snow storm | Concord shipyard world. The Foundry's saboteurs are under the frozen lakes. |
-| **Titanhold** — 9 km lap, lethal ring | giant dust storm | The **Ninth Foundry**. The ring is the wall; the dust is the door. |
-| **Emberfall** — 5 km lap | ash & ember storm | A Choir world, silenced four years ago. Looks like weather. Isn't. It's a corpse still cooling. |
-| **LUMEN VASH** — 5.5 km lap *(new)* | **aurora** | The singing world. In its cloud band **gravity inverts** — climb and it throws you up. The Choir's home and the campaign's heart. |
-| **UMBRA VASH** — 7 km lap *(new)* | **none — the Quiet** | Lumen Vash's dead twin. Heavy gravity, black sky, no fog, no storm, no sound but your own hull. The Instrument is here. The absence *is* the set piece. |
+| **Korrath** — 32 km lap | cloud banks, lightning | The Concord's breadbasket. Where you meet the Choir and lose your yard. |
+| **Vessa** — 20 km lap | snow storm | Concord shipyard world. The Foundry's saboteurs are under the frozen lakes. |
+| **Titanhold** — 44 km lap, lethal ring | giant dust storm | The **Ninth Foundry**. The ring is the wall; the dust is the door. |
+| **Emberfall** — 24 km lap | ash & ember storm | A Choir world, silenced four years ago. Looks like weather. Isn't. It's a corpse still cooling. |
+| **LUMEN VASH** — 26 km lap | **aurora** | The singing world. In its cloud band **gravity inverts** — climb and it throws you up. The Choir's home and the campaign's heart. |
+| **UMBRA VASH** — 30 km lap | **none — the Quiet** | Lumen Vash's dead twin. Heavy gravity, black sky, no fog, no storm, no sound but your own hull. The Instrument is here. The absence *is* the set piece. |
 
 ---
 
@@ -110,7 +110,7 @@ player still thinks this is a job.*
 ---
 
 ### I-1 · CUT LINE — *25 min*
-**Zone:** Space (Shatter Field) · **Objectives:** open the chart → mine 6 asteroids → return to the carrier
+**Zone:** Space (Shatter Field) · **Objectives:** open the chart → mine 6 asteroids → return to the carrier → make a new plate at the bench
 
 > **MAB:** Hull's yours, Wrench. Don't get attached, we're selling it in a
 > month. Take it out to the Shatter Field and bring me back six rocks' worth
@@ -125,8 +125,15 @@ player still thinks this is a job.*
 > **MAB:** Deck's clear, bring it in. Slow. Under twenty kilometres an hour or you
 > buy the pad.
 
+*(On the pad: the bench)*
+> **MAB:** That dust in your hold is iron. There's a bench in the yard. Put it
+> in and riveted steel comes out.
+> **MAB:** Make a thing once and you know it for good. Everything out there is
+> good for something, Wrench. Bring me one of each.
+
 **Design note:** teaches shipyard, launch, throttle, guns, radar, carrier
-landing. The only mission with no hostiles.
+landing, and making a material (the iron comes from the six rocks; if the hold
+is somehow empty Mab lends it). The only mission with no hostiles.
 
 *(Look at the chart)*
 > **MAB:** Chart first. Know where the rocks are before you're in them.
@@ -192,7 +199,7 @@ transitions; if it dies, the mission restarts at the last objective.
 ---
 
 ### I-5 · KORRATH RUN — *30 min*
-**Zone:** Korrath (surface) · **Objectives:** descend into Korrath → find the listening array → **land and step out** → carry the core to the array on foot → climb back aboard
+**Zone:** Korrath (surface) · **Objectives:** descend into Korrath → **try the landing gear** → find the listening array → **land and step out** → carry the core to the array on foot → climb back aboard
 
 > **MAB:** The core's encrypted in something the Guild's never seen, and I
 > found exactly one person willing to look at it. A Choir listener. On
@@ -204,6 +211,12 @@ transitions; if it dies, the mission restarts at the last objective.
 > **MAB:** Feel that? That's weight. You've been weightless your whole life,
 > Wrench. Down there, if you stop flying, you land whether you meant to or
 > not.
+
+*(Try the landing gear: fold it, bring it down again)*
+> **MAB:** Gear's down. It'll hold you up with the engines off, and it'll catch
+> you if you drop.
+> **MAB:** Fold it when you want to go fast. Put it back before you want to
+> stop.
 
 *(At the array — first Choir contact)*
 > **ASH:** You brought it *inside* the cloud deck. On a hull with a thrust
@@ -330,12 +343,17 @@ the player what the Dominion actually crews its ships with.*
 ---
 
 ### II-3 · THE SPINDLE AMBUSH — *30 min*
-**Zone:** Space (The Spindle) · **Objectives:** destroy 10 hostiles inside the cluster
+**Zone:** Space (The Spindle) · **Objectives:** enter the Spindle → **try a ship tool on the rocks** → destroy 10 hostiles inside the cluster
 
 > **VYRN:** They're using the Spindle as a shot trap. Rocks kill more of my
 > pilots than guns do.
 > **VYRN:** So we take the trap. In close, where their numbers stop being an
 > advantage and start being a collision risk.
+
+*(Try a ship tool on the rocks)*
+> **MAB:** I put tools on the parts list. Beam, web, tether, pulse. Grab a rock
+> and throw it, if you want to know what I was thinking.
+> **MAB:** If you left the yard without one, that's a lesson too. Fly on.
 
 *(On completion)*
 > **MAB:** Sixteen hulls in those rocks now and eleven of them were theirs.
@@ -592,7 +610,11 @@ save file. The next mission is the tutorial for it.
 ---
 
 ### III-7 · NINTH FOUNDRY — *40 min*
-**Zone:** Space (Titanhold ring) → Titanhold (surface) · **Objectives:** cross the ring → destroy 12 hostiles → descend → destroy the **Foundry battery** (a capital hull: engines, shields, plate, cannons, all shootable) under its guard → **bring down the 4 stacks**
+**Zone:** Space (Titanhold ring) → Titanhold (surface) · **Objectives:** cross the ring → destroy 12 hostiles → break the cruiser ***Tithe*** (a warship: two generators, then the reactor; the frigate *Steadfast* trades fire with her and patches you up) → descend → destroy the **Foundry battery** (a capital hull: engines, shields, plate, cannons, all shootable) under its guard → **bring down the 4 stacks**
+
+> *(At the cruiser)* **VYRN:** That cruiser holds the hole shut. Steadfast is
+> alongside her and losing. Two generators first, then her back opens up.
+> **VYRN:** You take hits, tuck in under Steadfast. Her crews will patch you. Go.
 
 > *(At the battery)* **BODE:** That's not a gun line, that's a ship that forgot
 > to leave. Engines first, then the plate, then the battery.
@@ -734,7 +756,9 @@ ordered to help.*
 ---
 
 ### IV-7 · SILENCE DOCTRINE — *35 min*
-**Zone:** Lumen Vash · **Objectives:** *(refuse)* destroy 10 Concord hostiles → escape to space
+**Zone:** Lumen Vash · **Objectives:** descend, and choose.
+*If you refuse:* get between them and the Choir → destroy 10 Concord hostiles → escape to space.
+*If you fly it:* hold the sky 75 s while the Instrument plays, against the Foundry → listen → escape to space
 
 > **VYRN:** Pilot. Orders, and I'm going to read them to you myself because
 > you deserve to hear them in a voice you know.
@@ -746,7 +770,27 @@ ordered to help.*
 > **VYRN:** You're assigned to the escort. I need you to say yes so that I can
 > stop thinking about it.
 
-**▶ CHOICE — you are not going to say yes. The question is how.**
+**▶ CHOICE — the silencing flight is forming up. Vyrn needs you on its wing.**
+*Y — Fly the escort (sets `FLEW_ESCORT`) · N — Break off. Not this one.*
+> *(Y)* **VYRN:** …Thank you. I wanted you to say no. I want that on a record
+> somewhere.
+> *(Y)* **ASH:** Wrench? You're on the wrong side of them. Wrench, you're
+> flying the wrong way.
+> *(N)* **MAB:** That's not the heading they gave you. Good.
+
+*(If you flew it)*
+> **KAST:** You have built one of mine. I should like it back, Commander.
+> **ORRIN:** Shipwright. I can hear your engine from the floor. Everyone down
+> here knows whose it is.
+> **ORRIN:** …The south floor has stopped.
+> **VYRN:** Cut it. That's enough. All stations, cut it, I can hear it from
+> here. CUT IT.
+> **VYRN:** Ninety seconds. A quarter of a world. Command wants a name on the
+> log and it won't be a commander's. It's yours. I signed it.
+> **VYRN:** They'll be coming for the salvager who did it. So will Kast. Run,
+> Wrench. That's the only decent order I've given you.
+
+**▶ CHOICE — (only if you broke off) how do you refuse?**
 *Y — Tell him no, on his own channel (sets `REFUSED_OPENLY`) · N — Say nothing. Go dark.*
 > *(Y)* **VYRN:** …No. Right. No. Then I'm going to do my job, pilot, and I'd
 > like you to be very good at yours.
@@ -756,8 +800,10 @@ ordered to help.*
 > *(N)* **MAB:** You're going to break his heart from the inside. I'd have
 > done the same. Doesn't make it kind.
 
-*The refusal is mandatory — the story needs it. The manner is yours, and
-Vyrn's wing remembers which in V-1 and VI-3.*
+*Both roads end with the Concord hunting you: for refusing, or as the name on
+the log. Going along costs Lumen Vash its south floor, and the Choir remembers
+in V-2, VI-6 (two hulls fewer on your side) and VI-7. If you refused, Vyrn's
+wing remembers how in V-1 and VI-3.*
 
 *(The player fights)*
 > **VYRN:** …Ah.
@@ -792,7 +838,11 @@ four acts of storms, the absence is the set piece.*
 > **MAB:** Vyrn's wing is behind us and they are not closing as fast as they
 > could be. I'm going to remember that about him. It won't be enough.
 
-*(Mid-flight — otherwise; one more gunship in the pursuit)*
+*(Mid-flight — if `FLEW_ESCORT`; one more gunship in the pursuit)*
+> **MAB:** You did what he asked and he's still behind us. Next time somebody
+> tells you an order will keep you safe, remember the view.
+
+*(Mid-flight — if you went dark; one more gunship in the pursuit)*
 > **MAB:** Vyrn's wing is behind us and they are closing like they mean it.
 > You went dark on him. He's taken it to heart. I'd have liked the other
 > version.
@@ -806,6 +856,11 @@ four acts of storms, the absence is the set piece.*
 
 ### V-2 · UMBRA VASH — *30 min*
 **Zone:** Umbra Vash (surface) · **Objectives:** descend to the surface → reach the first marker → land → **walk to the standing stone** → climb back aboard
+
+*(If `FLEW_ESCORT`)*
+> **ORRIN:** You held the sky while a quarter of my world stopped. I am
+> speaking to you because you are the only ship I have. Go and stand in the
+> rest of it.
 
 > **ORRIN:** You will feel it before your instruments say anything. Umbra Vash
 > is heavy — nearly twice Lumen's pull — and it has no weather.
@@ -924,7 +979,7 @@ and Mab says so.*
 ---
 
 ### V-7 · TWO FLEETS, ONE SKY — *40 min*
-**Zone:** Space (carrier) · **Objectives:** survive 5 min → destroy 18 hostiles → hold the deck
+**Zone:** Space (carrier) · **Objectives:** survive 5 min → destroy 12 hostiles, half of them Concord → break the Foundry cruiser ***Verdict***, who has been trading broadsides with the Concord's *Constancy* since you launched → hold the deck
 
 > **MAB:** Both of them. At once. Concord from the star side, Foundry off the
 > belt line, and this rusted deck in the middle with everything we own on it.
@@ -935,6 +990,12 @@ and Mab says so.*
 > burns.
 > **MAB:** They're shooting at each other. They're actually shooting at each
 > other. Wrench — *fly*.
+
+*(At the cruiser)*
+> **MAB:** The Concord's pulling its fighters. That Foundry cruiser isn't
+> pulling anything. Generators, then the reactor.
+> **BODE:** This is Bode, on Constancy. I've got a deck and a welder. I don't
+> have opinions. Fly slow alongside and you'll get fixed.
 
 *(On completion)*
 > **NINE:** Both fleets are withdrawing. I have never seen a withdrawal. I did
@@ -990,12 +1051,14 @@ to do the thing nobody has ever done — put a voice back.*
 ---
 
 ### VI-3 · ARDENT — *40 min*
-**Zone:** Space · **Objectives:** destroy 14 escorts (10 if `REFUSED_OPENLY`) → **disable the Ardent** herself (a capital hull: two shield projectors on the spine, five engines, a gun battery) → board the deck
+**Zone:** Space · **Objectives:** destroy 14 escorts (10 if `REFUSED_OPENLY`) → **disable the Ardent** herself (a warship at full size: a shield generator on each flank, then three engines; five turrets) → **dock with her** → on foot: throw the couplings in the engine room and the crew cabins → through the long hall and up to the bridge, to Vyrn
+
+**Aboard** (`Interior.cs`): docking bay, aft corridor, junction (engine room to port, cabins to starboard), a bulkhead that stays shut without power, forward corridor, the long hall, the stair, the bridge. Eight guards with stunners, six if `REFUSED_OPENLY`. Nobody dies: two stuns put a guard down, five put you back beside your ship.
 
 > *(As the Ardent comes about)* **VYRN:** She's coming about. Take the engines,
 > shipwright. I'd rather she drifted than burned.
-> **MAB:** Shields on the spine, two projectors. Pop those and the plate's
-> just plate.
+> **MAB:** Shield generators, two of them, one each flank. Pop those and the
+> engines are just engines.
 
 > **VYRN:** You're coming for my ship.
 > **VYRN:** Of course you are. I took yours.
@@ -1010,12 +1073,43 @@ to do the thing nobody has ever done — put a voice back.*
 > over Lumen Vash. They believed you before they believed me. I'm not sure
 > what that makes me.
 
+*(If `FLEW_ESCORT`)*
+> **VYRN:** My whole wing is up. They think you silenced a quarter of Lumen
+> Vash. I signed the paper that says so.
+
 *(Otherwise)*
 > **VYRN:** My whole wing is up. I told them you went dark on me, and they
 > took it personally. So did I. For about a week. Then I ran the numbers
 > again.
 
-*(On completion)*
+*(Dock with the Ardent)*
+> **VYRN:** My bay is open. Follow the lights. I have sent the deck crew home.
+> **MAB:** You're walking in there? Fine. Stunner only. They're Concord, not
+> batch.
+
+*(Throw both couplings)*
+> **VYRN:** I told my marines to stand down. Some of them think you are making
+> me say it.
+> **MAB:** Forward bulkhead's dead without power. Two couplings, engine room
+> and cabins, either side of the junction.
+
+*(Reach the bridge)*
+> **MAB:** That's the bulkhead. Straight on, through the hall, up the stair.
+
+*(If `REFUSED_OPENLY`)*
+> **VYRN:** Half the hall guard has walked off post. They heard about Lumen
+> Vash too.
+
+*(Otherwise)*
+> **VYRN:** The hall guard is still at its post. I trained them. I'm sorry.
+
+*(On the bridge, in person)*
+> **VYRN:** No one on this deck will shoot. I gave that order twice, so they
+> would believe it.
+
+*(On completion, face to face)*
+> **VYRN:** You came in on foot. Good. I would have hated to say this to a
+> hull.
 > **VYRN:** Deck's yours. The *Ardent* is yours, technically, since I'm under
 > arrest by my own hand.
 > **VYRN:** One condition, shipwright, and it isn't binding: when you break
@@ -1037,12 +1131,14 @@ to do the thing nobody has ever done — put a voice back.*
 ---
 
 ### VI-5 · THE QUIET MADE LOUD — *40 min*
-**Zone:** Umbra Vash (surface) · **Objectives:** destroy the Instrument's anchors (4 if `IRETH_TRUSTED`, else 6) → destroy 8 guards → **bring down Kast's flagship** (three projectors, two reactors: the heaviest hull in the game) → destroy the Instrument
+**Zone:** Umbra Vash (surface) · **Objectives:** destroy the Instrument's anchors (4 if `IRETH_TRUSTED`, else 6) → destroy 8 guards → **bring down Kast's flagship**, the battleship ***Inventory*** (three generators, then the reactor on her back; the chorus hull *Chorus Three* holds beside her and mends you) → destroy the Instrument
 
-> *(The flagship)* **KAST:** My flagship, shipwright. Three projectors, two
-> reactors, and a crew I will not have to replace.
+> *(The flagship)* **KAST:** My flagship, shipwright. The Inventory. Three
+> generators, one reactor, and a crew I will not have to replace.
 > **NINE:** He is wrong about the crew. I have seen the manifest. Take the
-> reactors and the shields drop with them.
+> generators and the reactor has nothing over it.
+> **MAB:** Chorus Three's holding beside her. She's mostly weld. Tuck in close
+> and they'll weld you too.
 
 > **KAST:** Shipwright. I am on the surface. I do not usually come down.
 > **KAST:** You have cost me a foundry, a fleet and eleven thousand units, and
@@ -1085,6 +1181,8 @@ to do the thing nobody has ever done — put a voice back.*
 > playing. The Choir is going to try to re-tune a world while it is being
 > silenced, which has never been attempted because it is obviously insane.
 > **ORRIN:** We need six minutes. Give me a sky for six minutes, shipwright.
+> *(if `FLEW_ESCORT`)* **ORRIN:** Two hulls fewer than I promised. Their crews
+> were from the south floor. You will understand if I do not explain it to you.
 > **NINE:** Four-one-zero-nine, forming on your wing. I have decided this one
 > too.
 > **MAB:** Everything we ever built is up here, Wrench. Every hull, every
@@ -1137,6 +1235,8 @@ can't be rebuilt. (sets `BROKE_INSTRUMENT`)*
 > *(`BROKE_INSTRUMENT`)* **VYRN:** The arithmetic's different now, shipwright.
 > Nobody can silence a world. They'll have to out-build each other the old
 > way, and they'll hate it.
+> *(`FLEW_ESCORT`)* **ORRIN:** The south floor came back last night, a semitone
+> flat. We are leaving it that way. So that it is remembered.
 > *(`ANSWERED_NINE`)* **NINE:** Mab has offered me a bunk at the yard. I asked
 > what a bunk was for and she said sleeping, and I said I knew that, and she
 > said then why ask.
@@ -1193,7 +1293,7 @@ Once per mission each, so the channel never nags.
 | **Mab** | The carrier deck, every mission. In I-4 she *is* the *Patience* — hail the tug. |
 | **Bode** | The *Ardent*'s deck, Acts II–IV. |
 | **Vyrn** | The *Ardent*'s deck, Acts II–IV. |
-| **Ash** | Her listening array in Korrath's clouds (I-5, I-6; a lit beacon marks it), then the carrier. Flies with you in III-4 — hail the ship. |
+| **Ash** | Their listening array in Korrath's clouds (I-5, I-6; a lit beacon marks it), then the carrier. Flies with you in III-4 — hail the ship. |
 | **Orrin** | His floor on Lumen Vash, from IV-2 on. He never comes up. |
 | **Nine** | A Legion hull on your wing from V-5 to the end — he follows you through cloud shells. The defector flight in V-4 is him too. Nine's hull is the batch hull: every Legion ship is the same shape. |
 | **Ireth** | The escort in V-6, then the carrier from V-7. In VI-1 she is in chorus three. |
@@ -1204,7 +1304,7 @@ with a callsign (*Ardent Two*, *Chorus Four*, *Wing One*) and take an order —
 **engage at will**, or **form on me** (hold formation, fire only at what comes
 close).
 
-**Choices.** Five hinges, each a thing you *do* with a channel, never a line
+**Choices.** Six hinges, each a thing you *do* with a channel, never a line
 you say — Y opens it, N doesn't, and silence counts as N, which is in
 character. Every choice sets a flag that a later mission reads, and every flag
 changes the *play* of something, not just a line: extra pilots on your wing,
@@ -1215,7 +1315,8 @@ a weaker pursuit, four anchors instead of six. There are no false choices
 |---|---|---|
 | II-6 | Put the vat recording on the fleet channel, or keep Vyrn's silence | `TOLD_FLEET`: +2 allies through III-2; Vyrn's hail topic |
 | III-2 | Answer 4109 in the clear, or stay dark | `ANSWERED_NINE`: two Legion hulls defect to your side in V-1; Nine's lines in V-4, VI-7 and when hailed |
-| IV-7 | Refuse Vyrn to his face, or go dark | `REFUSED_OPENLY`: V-1's pursuit is one gunship lighter; VI-3 has 10 escorts instead of 14 |
+| IV-7 | Fly the escort that silences Lumen Vash, or break off | `FLEW_ESCORT`: a different mission from there on; V-1's pursuit at full strength; two Choir hulls fewer in VI-6; Orrin's lines in V-2 and VI-7 |
+| IV-7 | If you broke off: refuse Vyrn to his face, or go dark | `REFUSED_OPENLY`: V-1's pursuit is one gunship lighter; VI-3 has 10 escorts instead of 14 |
 | V-6 | Give Ireth the bridge, or keep her in the shipyard | `IRETH_TRUSTED` / `IRETH_CONFINED`: VI-5 has 4 anchors instead of 6; VI-1 and VI-7 lines |
 | VI-6 | Keep Kast's Instrument for the Choir, or break it for good | `KEPT_INSTRUMENT` / `BROKE_INSTRUMENT`: **the ending** — *The Tuning Fork* (Emberfall will sing again) or *The Long Weather* (a century, the slow way) |
 
@@ -1228,13 +1329,13 @@ clears them with everything else.
 
 | Piece | Status |
 |---|---|
-| All 6 acts / 42 missions, 155 objectives, 351 comms lines (incl. hail topics and barks) | **Implemented as data** — `StoryData.cs`, `StoryNpc.cs` |
+| All 6 acts / 42 missions, 165 objectives, 381 comms lines (incl. hail topics and barks) | **Implemented as data** — `StoryData.cs`, `StoryNpc.cs` |
 | Interactive cast: hail posts, companion ship (Nine), 26 hail topics, 15 reactive barks, wingman orders | **Implemented** — `StoryNpc.cs` data, `Campaign.cs` runtime |
-| Five choices with gameplay consequences (`IfFlag` deltas, `?FLAG:`/`!FLAG:` lines) | **Implemented** — see §6 |
+| Six choices with gameplay consequences (`IfFlag` deltas, `Only` steps, `?FLAG:`/`!FLAG:` lines, which can be chained) | **Implemented** — see §6 |
 | Progression: mission pay (XP + credits), enemy hardware tier by act (I–II Mk I, III–IV Mk II + shields, V–VI Mk III + cannons/reactors), recommended power per mission | **Implemented** — `Progression.cs`, `StoryData.RecommendedPower`, `Campaign.EnemyTier`. The validator proves mission pay alone unlocks Mk III before III-5 and every recommended power is reachable |
 | Mission runner: objective state machine, comms queue, HUD, markers | **Implemented** — `Campaign.cs` |
 | Objective kinds: Goto, Kill, Survive, Escort, Land, Scan, Defend, Mine, Retrieve, **Raze** (bring down a `StoryRig`), **Do** (one thing done by hand) | **Implemented** |
-| Every feature met inside the story: chart, auto-aim, basic shield, landing, walking, garage, flares, jump gate, townsfolk, speeder, jetpack, cutting the railway, demolition, digging, the bank | **Implemented** — `StoryData.Deeds`, `Campaign.Doing`; any step can be skipped after half a minute |
+| Every feature met inside the story: chart, auto-aim, basic shield, landing gear, landing, walking, garage, flares, jump gate, townsfolk, speeder, jetpack, cutting the railway, demolition, digging, the bank, ship tools | **Implemented** — `StoryData.Deeds`, `Campaign.Doing`; any step can be skipped after half a minute |
 | Missiles: the Legion carries them from Act III; flares are taught in II-1 | **Implemented** — `Missile.cs`, `NPCController.Missiles` |
 | Menu → STORY → act/mission select, per-act save, resume | **Implemented** — PlayerPrefs key `campaign` |
 | Mk III tier + 4 active abilities (blink / flip / charge / reactive) | **Implemented**; unlocked by mission III-5 |
@@ -1243,11 +1344,14 @@ clears them with everything else.
 | Shipyard gate for IV-4 (Mk III count + thrust/mass alignment) | **Implemented** |
 | Per-mission population control (scripted spawns, generic spawner off) | **Implemented** |
 | Named story ships (*Patience*, *Grindstone*, Ash, Nine, Ireth) as escort targets | **Implemented** as tagged escort ships; they survive scene swaps |
-| Voice acting, cutscenes, music | **Not started** — comms are text-over-HUD by design (the game has no audio files at all; `SFX.cs` synthesises everything) |
-| Capital-ship bosses with destructible subsystems (III-7 Foundry battery, VI-3 the *Ardent*, VI-5 Kast's flagship) | **Implemented** — `Objective.Boss(key)`, `NpcData.BossBlueprint`, boss bar in `Campaign.DrawHud`; the validator builds every boss at every mark |
-| Faction-specific enemy hulls | **Implemented** — from Act II hostile waves fly `NpcData.LegionBlueprint` / `LegionHeavyBlueprint` at the act's tier |
-| Boarding as a walkable interior (VI-3 "board the deck") | **Not started** — the *Ardent* must now be disabled first, then boarded as a landing |
-| Branching endings | **Two endings** chosen in VI-6, named on the story menu; VI-7 plays differently for each. The refusal in IV-7 is still mandatory — only its manner is yours |
+| Music | **Implemented** — a theme per world with fight and boss layers, synthesised (`Score.cs`, `Music.cs`); Umbra Vash stays silent until a fight |
+| Mission checkpoints | **Implemented** — leaving a mission keeps its step (`AT:<code>:<step>` flag); the mission list resumes or restarts |
+| Voice acting, cutscenes | **Not started** — comms are text-over-HUD by design (the game has no audio files at all) |
+| Capital-ship bosses with destructible subsystems (III-7 Foundry battery) | **Implemented** — `Objective.Boss(key)`, `NpcData.BossBlueprint`, boss bar in `Campaign.DrawHud`; the validator builds every boss at every mark |
+| Warships in the story (III-7 *Tithe*, V-7 *Verdict*, VI-5 *Inventory*) | **Implemented** — `Objective.Capital`, `Campaign.TickCapital`, `FleetBattle.Stage`. She is there from the start and can be hurt once her step comes; damage lasts if you go back for a new hull, and the friendly ship mends you, and a small gun bites harder on her than in free flight, so any ship can finish |
+| Faction-specific enemy hulls | **Implemented** — from Act II hostile waves fly `NpcData.LegionBlueprint` / `LegionHeavyBlueprint` at the act's tier; Concord wings, for you in Acts II–IV and after you in IV-7, V-1, V-7 and VI-3, fly `NpcData.ConcordBlueprint` |
+| Boarding as a walkable interior (VI-3) | **Implemented** — the *Ardent* is a full-size warship to disable, dock with and walk from bay to bridge (`Boarding.cs`, `Interior.cs`) |
+| Branching endings | **Two endings** chosen in VI-6, named on the story menu; VI-7 plays differently for each. The order in IV-7 can be refused or obeyed |
 
 ### Authoring invariants (enforced by the headless validator)
 The campaign tables are checked by a validator that runs in seconds without
@@ -1275,6 +1379,10 @@ Unity: `Tools/headless/run.sh` (the rules live in `Tools/headless/Validate.cs`).
    straight after one on foot without a "back aboard" between them.
 8. **A `Raze` names a rig that breaks.** During one, any gun will do it (Mab's
    breaching rounds), so an under-armed ship can't get stuck.
+9. **A step kept for one side of a choice (`Only`) follows the choice**, has a
+   twin for the other side, and never opens or ends a mission.
+10. **A `Capital` stage names both ships, stands somewhere, and is a Kill of
+    one.** No warship is met twice.
 
 Also note that "climb out to open space" objectives have the same shape as "fly
 to planet X" — zone `SPACE`, anchor = a planet — so `Campaign` only treats being
@@ -1283,11 +1391,6 @@ opening objective's own `.Says()` lines play at launch (they used to be
 skipped, since `NextStage` never runs for stage 0).
 
 ### Next session, if you want to go further
-1. **Concord hulls should look Concord** — the Legion flies its batch hull
-   now; Vyrn's wing still flies the sandbox fighter.
-2. **More capital hulls** — one shape with three variants carries the three
-   finales; V-7's two fleets and VI-2's vat line could each take one.
-3. **Static batching / culling pass on the space scene** — four globes, a
+1. **A warship for VI-2's vat line**, as the other finales have.
+2. **Static batching / culling pass on the space scene** — six globes, a
    belt, a ring and three asteroid fields are all live at once.
-4. **Mission checkpoints** inside long missions (VI-2, VI-6) rather than
-   restart-at-objective.

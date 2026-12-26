@@ -24,6 +24,8 @@ public class NPCController : MonoBehaviour
     [HideInInspector] public string Callsign = "";
     // Capital hulls don't joust: they hold range and keep the battery on you.
     [HideInInspector] public bool Capital;
+    // A fighter called back to its hangar flies here and shoots at nothing (Wing).
+    public Vector3? Home;
     const float HoldEngageRange = 70f;
 
     const float PreferredRange = 28f;
@@ -88,6 +90,7 @@ public class NPCController : MonoBehaviour
         if (gm == null || ship.Body == null) return;
         float dt = Time.deltaTime;
 
+        if (Home.HasValue) { target = null; Steer(Home.Value, 0f, 0f, false, 0f); return; }
         retarget -= dt;
         if (retarget <= 0f) { AcquireTarget(gm); retarget = 1.5f; }
         if (target != null && target.Body == null) target = null;
@@ -126,8 +129,8 @@ public class NPCController : MonoBehaviour
         if (ship.faction == Faction.Ally && gm.PlayerShip != null)
         {
             var p = gm.PlayerShip.transform;
-            aimPoint = p.position - p.forward * 10f +
-                       p.right * Mathf.Sin(Time.time * 0.3f + wanderSeed) * 12f;
+            float bulk = gm.PlayerShip.Bulk, side = Mathf.Sin(Time.time * 0.3f + wanderSeed);
+            aimPoint = p.position - p.forward * 10f + p.right * side * (12f + bulk * 1.2f) + p.up * bulk * 0.9f;
         }
         else
         {
@@ -148,6 +151,7 @@ public class NPCController : MonoBehaviour
         Vector3 tVel = Targeting.Moving(target);
         Vector3 relVel = tVel - myVel;
         Missiles(dt, dist);
+        float gap = dist - target.Bulk; // to its plates, for a ship big enough to matter
 
         // Where a bolt fired now would meet them: bolts inherit the shooter's
         // velocity, so only relative motion matters (same as the player's reticle).
@@ -171,7 +175,7 @@ public class NPCController : MonoBehaviour
         modeT -= dt;
         if (mode == Mode.BreakOff)
         {
-            if (opening && dist > MissileMin * 2f) modeT = 0f;
+            if (opening && gap > MissileMin * 2f) modeT = 0f;
             if (modeT > 0f) { Steer(myPos + breakDir * 80f, 0f, 0f, true, 0f); return; }
             opening = false;
             mode = Mode.Attack;
@@ -179,8 +183,8 @@ public class NPCController : MonoBehaviour
         }
         // Closing fast needs more room than closing slowly: aimed true, an attack
         // run is a collision course.
-        else if (modeT <= 0f && (dist < BreakRange || dist < MissileMin && ship.HasMissiles && missileT <= 0f)
-              || dist < 90f && dist < -Vector3.Dot(relVel, relPos) / Mathf.Max(dist, 0.01f) * 0.8f)
+        else if (modeT <= 0f && (gap < BreakRange || gap < MissileMin && ship.HasMissiles && missileT <= 0f)
+              || gap < 90f && gap < -Vector3.Dot(relVel, relPos) / Mathf.Max(dist, 0.01f) * 0.8f)
         {
             // Too close to turn inside them: slash past to one side and extend.
             Vector3 to = relPos / Mathf.Max(dist, 0.01f);
@@ -226,9 +230,9 @@ public class NPCController : MonoBehaviour
             roll = jinkSign;
         }
 
-        Steer(steerAt, PreferredRange, 10f, false, roll);
-        ship.Boost = dist > 120f;
-        TryShoot(aim, myPos, dist, FireRange, FireCone);
+        Steer(steerAt, PreferredRange + target.Bulk, 10f, false, roll);
+        ship.Boost = gap > 120f;
+        TryShoot(aim, myPos, gap, FireRange, FireCone);
     }
 
     void TryShoot(Vector3 aim, Vector3 myPos, float dist, float range, float cone)
@@ -237,11 +241,28 @@ public class NPCController : MonoBehaviour
             ship.TryFire();
     }
 
+    // Not through a pilot's capital ship either. One being hunted is flown at on purpose.
+    Vector3 RoundBig(Vector3 aim)
+    {
+        var gm = GameManager.Instance;
+        if (gm == null) return aim;
+        foreach (var s in gm.Ships)
+        {
+            if (s == null || s.Bulk == 0f || s == ship || s == target) continue;
+            Vector3 mid = s.transform.position, size = s.HullSize;
+            float half = size.z * 0.5f, room = Mathf.Max(size.x, size.y) * 0.5f + 10f;
+            aim = Warship.Round(transform.position, aim, mid, s.transform, half, room, 12f);
+        }
+        return aim;
+    }
+
     // Torque toward a world point. hardBurn = full throttle and boost whatever
     // the heading (a break-off must keep its speed through the turn).
     void Steer(Vector3 worldAim, float thrustBeyond, float brakeWithin, bool hardBurn, float roll)
     {
         float skill = Skill;
+        worldAim = Warship.Round(transform.position, worldAim);
+        if (!Home.HasValue) worldAim = RoundBig(worldAim);
         // Hills and rooftops: low and close to one, aim over it first.
         var world = GameManager.Instance != null ? GameManager.Instance.Surface : null;
         if (world != null)

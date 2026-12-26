@@ -10,11 +10,21 @@ public class Asteroid : MonoBehaviour
 
     void Awake() => rb = GetComponent<Rigidbody>();
 
+    // Every rock is cut on its own, and hundreds drift by in a long flight.
+    void OnDestroy()
+    {
+        var f = GetComponent<MeshFilter>();
+        if (f != null) OwnMesh.Free(f.sharedMesh);
+    }
+
     void FixedUpdate()
     {
         // Free-floating rocks feel the cloud-layer gravity too.
         if (rb != null)
+        {
             rb.AddForce(GravityField.Sample(transform.position), ForceMode.Acceleration);
+            if (Sun.Height(transform.position) < 0f) Hit(false);
+        }
     }
 
     // scored=true when a player bullet did the damage.
@@ -65,7 +75,7 @@ public class Asteroid : MonoBehaviour
         if (GameManager.Instance != null && ship == GameManager.Instance.PlayerShip)
             GameManager.Instance.OnPlayerDamaged(
                 (transform.position - ship.transform.position).normalized);
-        ship.TakeHit(col.GetContact(0).point);
+        if (!ship.Big || !ship.SameCrash()) ship.TakeHit(col.GetContact(0).point);
         FX.Explosion(col.GetContact(0).point, new Color(0.9f, 0.7f, 0.4f), 0.7f);
         Hit(false);
     }

@@ -20,6 +20,12 @@ public class Carrier : MonoBehaviour
     public static Carrier Instance { get; private set; }
 
     public Vector3 RespawnPoint => transform.position + new Vector3(0f, 14f, -55f);
+    static readonly Vector3[] abreast = { Vector3.zero, new Vector3(-15f, 0f, 0f), new Vector3(15f, 0f, 0f), new Vector3(0f, 14f, 0f) };
+    public Vector3 RespawnOf(int pilot) => RespawnPoint + abreast[pilot % abreast.Length]; // friends too
+    // Capital ships don't fit the deck, the pad or the yard: they lie alongside.
+    public Vector3 Mooring => transform.position + new Vector3(150f, 40f, -20f);
+    public Vector3 Slip => transform.position + new Vector3(150f, 40f, 140f); // and set out from here
+    public Vector3 SlipOf(int pilot) => Slip + Vector3.up * (36f * pilot); // friends one above another, not one inside another
     public Vector3 PadCenter    => transform.position + new Vector3(0f, 10f, 45f);
     public Vector3 YardCenter   => transform.position + new Vector3(0f, 46f, 45f); // where ships are built
 
@@ -214,7 +220,7 @@ public class Carrier : MonoBehaviour
     void Bay(float z0, float z1)
     {
         const float back = -12f, lip = -34f, floor = -10f, roof = 6f;
-        float mid = (z0 + z1) * 0.5f, len = z1 - z0;
+        float mid = (z0 + z1) * 0.5f;
         Vector3 room = new Vector3(-22f, -2f, mid);
         // Insides face the room: hand Quad a middle on the far side of each wall.
         dark.Quad(new Vector3(back, floor, z0), new Vector3(back, floor, z1), new Vector3(back, roof, z1), new Vector3(back, roof, z0), room + Vector3.right * 60f);
@@ -227,7 +233,7 @@ public class Carrier : MonoBehaviour
                        room + Vector3.forward * (e == 0 ? -80f : 80f));
             paint.Beam(new Vector3(-34.3f, floor, z), new Vector3(-28.3f, roof, z), 1.6f, 1.6f); // the door frame
         }
-        paint.Beam(new Vector3(-34.4f, floor, z0), new Vector3(-34.4f, floor, z1), 0.7f, 0.7f);
+        paint.Beam(new Vector3(-34.4f, floor, z0), new Vector3(-34.4f, floor, z1), 1f, 0.7f);
         for (float z = z0 + 6f; z < z1 - 2f; z += 9f)
         {
             trim.Box(new Vector3(back - 0.4f, -2f, z), new Vector3(0.8f, 16f, 1f));       // ribs
@@ -805,6 +811,7 @@ public class Carrier : MonoBehaviour
             var g = new GameObject(name);
             g.transform.SetParent(parent, false);
             g.AddComponent<MeshFilter>().sharedMesh = m;
+            g.AddComponent<OwnMesh>();
             g.AddComponent<MeshRenderer>().sharedMaterial = Mat;
         }
     }
@@ -872,6 +879,7 @@ public class Carrier : MonoBehaviour
     public bool CanRefit(Ship ship)
     {
         if (ship == null || ship.Body == null) return false;
+        if (ship.Big) return (ship.transform.position - Mooring).sqrMagnitude < 70f * 70f && ship.Body.velocity.magnitude < 6f;
         Vector3 d = ship.transform.position - PadCenter;
         return Mathf.Abs(d.x) < 14f && Mathf.Abs(d.z) < 18f &&
                d.y > -4f && d.y < 14f &&

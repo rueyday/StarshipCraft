@@ -55,6 +55,12 @@ public class Objective
     public bool heavyWaves;          // spawn armored gunships instead of fighters
     public string escortName = "";   // Escort: the hull you have to keep alive
     public string boss = "";         // Kill: a capital hull (NpcData.BossBlueprint key) — count is 1
+    public int capital = -1;         // the boss is a Warship of this class (0-2), named by `boss`
+    public string consort = "";      // the friendly one that trades fire with her and mends the pilot
+    public int consortSize;
+    public float heading;            // which way both of them point
+    public float concord;            // the share of hostiles that are Concord, not Legion
+    public string only = "";         // a step for one side of a choice: "FLAG" or "!FLAG"
     public string rig = "";          // a StoryRig that stands at the marker; Raze: what to break
     public string act = "";          // Do: which thing (StoryData.Deeds)
     public string[] lines;           // comms that fire when the stage begins
@@ -63,6 +69,10 @@ public class Objective
 
     public Objective In(string z) { zone = z; return this; }
     public Objective Boss(string key) { boss = key; count = 1; return this; }
+    public Objective Capital(string name, int size, string friend, int friendSize, float facing)
+    { boss = name; count = 1; capital = size; consort = friend; consortSize = friendSize; heading = facing; return this; }
+    public Objective Concord(float share) { concord = share; return this; }
+    public Objective Only(string flag) { only = flag; return this; }
     public Objective Ask(Choice c) { choice = c; return this; }
     public Objective IfFlag(string flag, int dEnemies, int dAllies, int dCount)
     {
@@ -137,7 +147,8 @@ public static class StoryData
         => new Objective { kind = ObjKind.Do, text = t, act = act };
 
     // Everything a Do can ask for. The validator checks the story uses them all.
-    public static readonly string[] Deeds = { "MAP", "GATE", "OUT", "WALK", "BIKE", "JET", "BOARD", "TALK", "GARAGE", "ROB", "CUT", "DIG", "FLARE" };
+    public static readonly string[] Deeds = { "MAP", "GATE", "OUT", "WALK", "BIKE", "JET", "BOARD", "TALK", "GARAGE", "ROB", "CUT", "DIG", "FLARE", "GEAR", "DOCK", "POWER", "BRIDGE", "LANDING", "CRAFT" };
+    public const int FirstPlate = 2; // riveted steel: iron and nothing else
 
     static Choice Decide(string prompt, string yes, string yesFlag, string no, string noFlag,
                          string[] yesLines, string[] noLines)
@@ -150,10 +161,14 @@ public static class StoryData
     public const string ToldFleet     = "TOLD_FLEET";      // II-6: put the vat recording on the fleet channel
     public const string AnsweredNine  = "ANSWERED_NINE";   // III-2: answered 4109 in the clear
     public const string RefusedOpenly = "REFUSED_OPENLY";  // IV-7: told Vyrn no, to his face
+    public const string FlewEscort    = "FLEW_ESCORT";     // IV-7: held the sky while they silenced it
     public const string IrethTrusted  = "IRETH_TRUSTED";   // V-6: gave Ireth the bridge
     public const string IrethConfined = "IRETH_CONFINED";  // V-6: kept her in the shipyard
     public const string KeptInstrument = "KEPT_INSTRUMENT"; // VI-6: handed it to the Choir
     public const string BrokeInstrument = "BROKE_INSTRUMENT"; // VI-6: broke it for good
+
+    // How much of what hunts you in a step is the Concord's. VI-3 is Vyrn's own wing.
+    public static float ConcordShare(Mission m, Objective o) => o == null ? 0f : o.concord > 0f ? o.concord : m.code == "VI-3" ? 1f : 0f;
 
     // The two endings, as the story menu names them once VI-7 is cleared.
     public static string EndingName(System.Func<string, bool> has)
@@ -197,6 +212,9 @@ public static class StoryData
                             .Says("MAB|There. That's money. Five more and we eat this month."),
                         Land("Set down on the carrier's refit pad")
                             .Says("MAB|Deck's clear, bring it in. Under twenty kilometres an hour or you buy the pad."),
+                        Do("Make a new plate at the shipyard bench", "CRAFT").Near("CARRIER", 0f, 0f, 0f)
+                            .Says("MAB|That dust in your hold is iron. There's a bench in the yard. Put it in and riveted steel comes out.",
+                                  "MAB|Make a thing once and you know it for good. Everything out there is good for something, Wrench. Bring me one of each."),
                     },
                     outro = new[] { "MAB|Clean run. Don't let it go to your head." },
                 },
@@ -288,6 +306,9 @@ public static class StoryData
                     objectives = new[]
                     {
                         Goto("Fly into Korrath's cloud shell").Near(Korrath, 0f, 0f, 0f).Wide(2100f),
+                        Do("Try the landing gear", "LANDING").In(Korrath)
+                            .Says("MAB|Gear's down. It'll hold you up with the engines off, and it'll catch you if you drop.",
+                                  "MAB|Fold it when you want to go fast. Put it back before you want to stop."),
                         Goto("Find the listening array").In(Korrath).Near(Korrath, 700f, 60f, -500f).Wide(320f).Rig("HARP")
                             .Says("MAB|Feel that? That's weight. Down there, if you stop flying, you land."),
                         Do("Set down by the array and step out", "OUT").In(Korrath).Near(Korrath, 700f, 60f, -500f)
@@ -412,7 +433,8 @@ public static class StoryData
                 {
                     code = "II-3", title = "THE SPINDLE AMBUSH", minutes = 30,
                     brief = "The Foundry uses the Spindle as a shot trap. Rocks kill " +
-                            "more Concord pilots than guns do. So take the trap.",
+                            "more Concord pilots than guns do. So take the trap. Fit a " +
+                            "web or a tether first, if you have one.",
                     intro = new[]
                     {
                         "VYRN|They're using the Spindle as a shot trap. Rocks kill more of my pilots than guns do.",
@@ -421,6 +443,9 @@ public static class StoryData
                     objectives = new[]
                     {
                         Goto("Enter The Spindle").Near("THE SPINDLE", 0f, 0f, 0f).Wide(600f),
+                        Do("Try a ship tool on the rocks", "GEAR")
+                            .Says("MAB|I put tools on the parts list. Beam, web, tether, pulse. Grab a rock and throw it, if you want to know what I was thinking.",
+                                  "MAB|If you left the yard without one, that's a lesson too. Fly on."),
                         Kill("Destroy 10 hostiles inside the cluster", 10, 4).With(4, 1),
                     },
                     outro = new[] { "MAB|Sixteen hulls in those rocks now and eleven of them were theirs. I counted." },
@@ -724,6 +749,10 @@ public static class StoryData
                     {
                         Goto("Cross the ring").Near(Titanhold, 0f, 0f, 9000f).Wide(700f),
                         Kill("Break the ring guard", 12, 5).Heavy().With(5, 3),
+                        Kill("Break the ring cruiser", 1, 2).Near(Titanhold, 1500f, 700f, 9600f)
+                            .Capital("TITHE", 1, "STEADFAST", 0, 0f).With(2, 2)
+                            .Says("VYRN|That cruiser holds the hole shut. Steadfast is alongside her and losing. Two generators first, then her back opens up.",
+                                  "VYRN|You take hits, tuck in under Steadfast. Her crews will patch you. Go."),
                         Goto("Descend to the installation").Near(Titanhold, 0f, 0f, 0f).Wide(5250f),
                         // The installation is one hull: a surface battery you
                         // take apart subsystem by subsystem under its guard.
@@ -746,7 +775,7 @@ public static class StoryData
         new Act
         {
             name = "THE HOLLOW CHOIR",
-            tagline = "Mysticism. You build a hull that sings, then refuse an order.",
+            tagline = "Mysticism. You build a hull that sings, then you are given an order.",
             missions = new[]
             {
                 new Mission
@@ -889,13 +918,38 @@ public static class StoryData
                     },
                     objectives = new[]
                     {
-                        // The refusal itself is not a choice — the story
-                        // needs it. HOW you refuse is: to his face, or by
-                        // going dark. Vyrn's wing remembers which in V-1
-                        // and VI-3.
+                        // A real order, and a real yes. Fly it and a quarter of
+                        // Lumen Vash goes quiet for good, with your name on the
+                        // log; the Concord hunts you either way. Refuse, and how
+                        // you do it is what Vyrn's wing remembers.
                         Goto("Descend into Lumen Vash").Near(Lumen, 0f, 0f, 0f).Wide(1350f)
                             .Ask(Decide(
-                                "Vyrn needs you to say yes to the escort. You are not going to.",
+                                "The silencing flight is forming up over Lumen Vash. Vyrn needs you on its wing.",
+                                "Fly the escort", FlewEscort,
+                                "Break off. Not this one.", "",
+                                new[]
+                                {
+                                    "VYRN|…Thank you. I wanted you to say no. I want that on a record somewhere.",
+                                    "ASH|Wrench? You're on the wrong side of them. Wrench, you're flying the wrong way.",
+                                },
+                                new[]
+                                {
+                                    "MAB|That's not the heading they gave you. Good.",
+                                })),
+
+                        // ── Flew it ──
+                        Defend("Hold the sky while the Instrument plays", 75f, 4).In(Lumen)
+                            .Near(Lumen, 0f, 170f, 0f).Wide(650f).With(4, 3).Only(FlewEscort)
+                            .Says("KAST|You have built one of mine. I should like it back, Commander.",
+                                  "ORRIN|Shipwright. I can hear your engine from the floor. Everyone down here knows whose it is."),
+                        Survive("Listen", 30f, 0).In(Lumen).With(0, 1).Only(FlewEscort)
+                            .Says("ORRIN|…The south floor has stopped.",
+                                  "VYRN|Cut it. That's enough. All stations, cut it, I can hear it from here. CUT IT."),
+
+                        // ── Refused ──
+                        Goto("Get between them and the Choir").In(Lumen).Near(Lumen, 900f, 170f, -700f).Wide(420f).Only("!" + FlewEscort)
+                            .Ask(Decide(
+                                "Vyrn is calling you back to the escort. He can see you turning.",
                                 "Tell him no, on his own channel", RefusedOpenly,
                                 "Say nothing. Go dark.", "",
                                 new[]
@@ -909,7 +963,7 @@ public static class StoryData
                                     "VYRN|Nothing? …Fine. I'll take nothing. Nothing means yes on a warship.",
                                     "MAB|You're going to break his heart from the inside. I'd have done the same. Doesn't make it kind.",
                                 })),
-                        Kill("Break the silencing flight", 10, 5).In(Lumen).Heavy().With(5, 1)
+                        Kill("Break the silencing flight", 10, 5).In(Lumen).Heavy().With(5, 1).Concord(1f).Only("!" + FlewEscort)
                             .Says("VYRN|…Ah.",
                                   "VYRN|All stations, the salvager has gone rogue over Lumen Vash. Engage.",
                                   "VYRN|I hope you're faster than my wing. I trained them badly on purpose."),
@@ -917,7 +971,9 @@ public static class StoryData
                     },
                     outro = new[]
                     {
-                        "VYRN|Don't come back here, Wrench.",
+                        "?FLEW_ESCORT:VYRN|Ninety seconds. A quarter of a world. Command wants a name on the log and it won't be a commander's. It's yours. I signed it.",
+                        "?FLEW_ESCORT:VYRN|They'll be coming for the salvager who did it. So will Kast. Run, Wrench. That's the only decent order I've given you.",
+                        "!FLEW_ESCORT:VYRN|Don't come back here, Wrench.",
                         "MAB|I'm off the Ardent with two crates and your spare coils. Bode looked the other way so hard he sprained something.",
                         "MAB|Where are we going?",
                     },
@@ -943,9 +999,9 @@ public static class StoryData
                     },
                     objectives = new[]
                     {
-                        Survive("Shake the Ardent's wing", 240f, 5).Heavy().With(5, 0)
+                        Survive("Shake the Ardent's wing", 240f, 5).Heavy().With(5, 0).Concord(1f)
                             // Refused to his face: his wing hangs back. Went
-                            // dark: they come on harder, and one more of them.
+                            // dark, or did as you were told: one more of them.
                             .IfFlag("!" + RefusedOpenly, 1, 0, 0)
                             // Answered Nine over Korrath: two Legion hulls
                             // turn up on your side, months before V-4.
@@ -953,7 +1009,8 @@ public static class StoryData
                             .Says("?REFUSED_OPENLY:MAB|Vyrn's wing is behind us and they are not closing as fast as they could be.",
                                   "?REFUSED_OPENLY:MAB|I'm going to remember that about him. It won't be enough.",
                                   "!REFUSED_OPENLY:MAB|Vyrn's wing is behind us and they are closing like they mean it.",
-                                  "!REFUSED_OPENLY:MAB|You went dark on him. He's taken it to heart. I'd have liked the other version.",
+                                  "!REFUSED_OPENLY:!FLEW_ESCORT:MAB|You went dark on him. He's taken it to heart. I'd have liked the other version.",
+                                  "?FLEW_ESCORT:MAB|You did what he asked and he's still behind us. Next time somebody tells you an order will keep you safe, remember the view.",
                                   "?ANSWERED_NINE:NINE|This is four-one-zero-nine. I am not supposed to be here. Two of us are not supposed to be here.",
                                   "?ANSWERED_NINE:MAB|…The one that was counting. He remembered the channel."),
                         Goto("Reach The Graveyard").Near("THE GRAVEYARD", 0f, 0f, 0f).Wide(800f),
@@ -968,6 +1025,7 @@ public static class StoryData
                     intro = new[]
                     {
                         "ORRIN|You will feel it before your instruments say anything. Umbra Vash is heavy, and it has no weather.",
+                        "?FLEW_ESCORT:ORRIN|You held the sky while a quarter of my world stopped. I am speaking to you because you are the only ship I have. Go and stand in the rest of it.",
                         "ORRIN|Weather is a world doing something. Down there nothing is being done.",
                         "ORRIN|The sky is black at noon, the air does not move, and your hull will be the loudest object on the planet.",
                     },
@@ -1125,9 +1183,15 @@ public static class StoryData
                     },
                     objectives = new[]
                     {
-                        Survive("Hold the deck", 300f, 6).Near("CARRIER", 0f, 0f, 0f).Heavy().With(6, 2)
+                        Survive("Hold the deck", 300f, 6).Near("CARRIER", 0f, 0f, 0f).Heavy().With(6, 2).Concord(0.5f)
                             .Says("MAB|They're shooting at each other. They're actually shooting at each other. Wrench — fly."),
-                        Kill("Break both fleets off", 18, 6).Heavy().With(6, 2),
+                        Kill("Break both fleets off", 12, 6).Heavy().With(6, 2).Concord(0.5f),
+                        // The two big ships have been at each other since you
+                        // launched. The Foundry's is the one that won't leave.
+                        Kill("Break the Foundry cruiser", 1, 3).Near("CARRIER", -1500f, 420f, 1300f)
+                            .Capital("VERDICT", 1, "CONSTANCY", 1, 200f).With(3, 2)
+                            .Says("MAB|The Concord's pulling its fighters. That Foundry cruiser isn't pulling anything. Generators, then the reactor.",
+                                  "BODE|This is Bode, on Constancy. I've got a deck and a welder. I don't have opinions. Fly slow alongside and you'll get fixed."),
                         Land("Recover to the deck"),
                     },
                     outro = new[]
@@ -1212,18 +1276,30 @@ public static class StoryData
                             .IfFlag(RefusedOpenly, 0, 0, -4)
                             .Says("?REFUSED_OPENLY:VYRN|Four of my wing have stood down. I told them what you told me over Lumen Vash.",
                                   "?REFUSED_OPENLY:VYRN|They believed you before they believed me. I'm not sure what that makes me.",
-                                  "!REFUSED_OPENLY:VYRN|My whole wing is up. I told them you went dark on me, and they took it personally.",
-                                  "!REFUSED_OPENLY:VYRN|So did I. For about a week. Then I ran the numbers again."),
+                                  "!REFUSED_OPENLY:!FLEW_ESCORT:VYRN|My whole wing is up. I told them you went dark on me, and they took it personally.",
+                                  "?FLEW_ESCORT:VYRN|My whole wing is up. They think you silenced a quarter of Lumen Vash. I signed the paper that says so.",
+                                  "!REFUSED_OPENLY:!FLEW_ESCORT:VYRN|So did I. For about a week. Then I ran the numbers again."),
                         // The carrier herself: shoot her engines out and her
-                        // battery silent. The deck has to survive — you land on it.
-                        Kill("Disable the Ardent", 1, 3).Boss("ARDENT").With(3, 3)
+                        // battery silent. The decks have to survive: you walk them next.
+                        Kill("Disable the Ardent", 1, 3).Boss("ARDENT").With(3, 3).Near("ARDENT", 0f, 0f, 0f)
                             .Says("VYRN|She's coming about. Take the engines, shipwright. I'd rather she drifted than burned.",
-                                  "MAB|Shields on the spine, two projectors. Pop those and the plate's just plate."),
-                        Land("Board the Ardent's deck"),
+                                  "MAB|Shield generators, two of them, one each flank. Pop those and the engines are just engines."),
+                        // Aboard, on foot (Boarding, Interior). Needs its own three steps in this order.
+                        Do("Dock with the Ardent", "DOCK").Near("ARDENT", 0f, 0f, 0f)
+                            .Says("VYRN|My bay is open. Follow the lights. I have sent the deck crew home.",
+                                  "MAB|You're walking in there? Fine. Stunner only. They're Concord, not batch."),
+                        Do("Throw both couplings", "POWER").Near("ARDENT", 0f, 0f, 0f)
+                            .Says("VYRN|I told my marines to stand down. Some of them think you are making me say it.",
+                                  "MAB|Forward bulkhead's dead without power. Two couplings, engine room and cabins, either side of the junction."),
+                        Do("Reach the bridge", "BRIDGE").Near("ARDENT", 0f, 0f, 0f)
+                            .Says("MAB|That's the bulkhead. Straight on, through the hall, up the stair.",
+                                  "?REFUSED_OPENLY:VYRN|Half the hall guard has walked off post. They heard about Lumen Vash too.",
+                                  "!REFUSED_OPENLY:VYRN|The hall guard is still at its post. I trained them. I'm sorry."),
                     },
                     bonusCredits = 600,
                     outro = new[]
                     {
+                        "VYRN|You came in on foot. Good. I would have hated to say this to a hull.",
                         "VYRN|Deck's yours. The Ardent is yours, technically, since I'm under arrest by my own hand.",
                         "VYRN|One condition, and it isn't binding: when you break that Instrument, break it in a way that can't be rebuilt.",
                         "VYRN|Not for the Choir. For the next commander who gets handed the same arithmetic I was.",
@@ -1274,9 +1350,11 @@ public static class StoryData
                                   "IRETH|Hit it now and it tears itself apart.",
                                   "IRETH|And for the record: I built the power curve. You're about to destroy the only copy. Thank you."),
                         // Kast came down. His flagship is between you and it.
-                        Kill("Bring down Kast's flagship", 1, 4).In(Umbra).Boss("KAST").Heavy().With(4, 2)
-                            .Says("KAST|My flagship, shipwright. Three projectors, two reactors, and a crew I will not have to replace.",
-                                  "NINE|He is wrong about the crew. I have seen the manifest. Take the reactors and the shields drop with them."),
+                        Kill("Bring down Kast's flagship", 1, 3).In(Umbra).Near(Umbra, -700f, 0f, 250f)
+                            .Capital("INVENTORY", 2, "CHORUS THREE", 0, 180f).With(3, 2)
+                            .Says("KAST|My flagship, shipwright. The Inventory. Three generators, one reactor, and a crew I will not have to replace.",
+                                  "NINE|He is wrong about the crew. I have seen the manifest. Take the generators and the reactor has nothing over it.",
+                                  "MAB|Chorus Three's holding beside her. She's mostly weld. Tuck in close and they'll weld you too."),
                         Raze("Bring the Instrument down", 1, "INSTRUMENT")
                             .In(Umbra).Near(Umbra, 0f, 80f, 900f).With(2, 2)
                             .Says("ORRIN|There it stands. Four hundred years. Shipwright, if you would."),
@@ -1307,7 +1385,11 @@ public static class StoryData
                     {
                         Goto("Descend into Lumen Vash").Near(Lumen, 0f, 0f, 0f).Wide(1350f),
                         Defend("Hold the sky over the Choir", 360f, 6)
-                            .In(Lumen).Near(Lumen, 0f, 150f, 0f).Wide(700f).Heavy().With(6, 4),
+                            .In(Lumen).Near(Lumen, 0f, 150f, 0f).Wide(700f).Heavy().With(6, 4)
+                            // Flew the escort in IV-7: a quarter of the floor
+                            // is quiet, and the hulls it would have sent.
+                            .IfFlag(FlewEscort, 0, -2, 0)
+                            .Says("?FLEW_ESCORT:ORRIN|Two hulls fewer than I promised. Their crews were from the south floor. You will understand if I do not explain it to you."),
                         Kill("Break the silencing fleet", 14, 6).In(Lumen).Heavy().With(6, 4),
                         // The last hinge, and the ending. Kast's Instrument
                         // is intact in the band. Ireth can make it heal;
@@ -1358,6 +1440,7 @@ public static class StoryData
                                   "?KEPT_INSTRUMENT:ORRIN|The Choir has an Instrument and a rule about it, written last night, in a hand that was shaking. The rule is one word. 'Never.'",
                                   "?BROKE_INSTRUMENT:ASH|Emberfall's still quiet. It'll be quiet when I die. I've put that in writing so the next listener doesn't have to make peace with it alone.",
                                   "?BROKE_INSTRUMENT:VYRN|The arithmetic's different now, shipwright. Nobody can silence a world. They'll have to out-build each other the old way, and they'll hate it.",
+                                  "?FLEW_ESCORT:ORRIN|The south floor came back last night, a semitone flat. We are leaving it that way. So that it is remembered.",
                                   "?ANSWERED_NINE:NINE|Mab has offered me a bunk at the yard. I asked what a bunk was for and she said sleeping, and I said I knew that, and she said then why ask.",
                                   "!ANSWERED_NINE:NINE|I am going back to the Spindle. Five of us. We are going to find out what a batch does when nobody is shooting at it."),
                         Land("Set down on the deck. Slowly.")
@@ -1397,17 +1480,6 @@ public static class StoryData
         foreach (var a in Acts)
         {
             if (i < a.missions.Length) return a.missions[i];
-            i -= a.missions.Length;
-        }
-        return null;
-    }
-
-    public static Act ActOf(int flatIndex)
-    {
-        int i = flatIndex;
-        foreach (var a in Acts)
-        {
-            if (i < a.missions.Length) return a;
             i -= a.missions.Length;
         }
         return null;

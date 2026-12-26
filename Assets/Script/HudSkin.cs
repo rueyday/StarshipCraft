@@ -94,13 +94,6 @@ public static class HudSkin
         thumb.fixedHeight = 18f;
         thumb.border = new RectOffset(0, 0, 0, 0);
 
-        var toggle = Skin.toggle;
-        toggle.fontSize = 17;
-        toggle.normal.textColor = Cyan;
-        toggle.onNormal.textColor = Color.white;
-        toggle.hover.textColor = Color.white;
-        toggle.onHover.textColor = Color.white;
-
         Panel = new GUIStyle(GUI.skin.box);
         SetBg(Panel.normal, panelTex, Cyan);
         Panel.border = new RectOffset(14, 14, 14, 14);
@@ -121,6 +114,9 @@ public static class HudSkin
         Small = new GUIStyle(GUI.skin.label)
         { fontSize = 17, alignment = TextAnchor.UpperLeft, wordWrap = true };
         Small.normal.textColor = Cyan;
+
+        checkText = new GUIStyle(Small) { wordWrap = false, padding = new RectOffset(30, 0, 2, 0) };
+        checkText.onNormal.textColor = checkText.hover.textColor = checkText.onHover.textColor = Color.white;
 
         Label = new GUIStyle(Small) { wordWrap = false };
         Label.normal.textColor = Dim;
@@ -144,6 +140,45 @@ public static class HudSkin
         GUI.color = new Color(Cyan.r, Cyan.g, Cyan.b, 0.22f);
         GUI.DrawTexture(new Rect(r.x + 12f, r.y + 1.5f, r.width - 24f, 1f), Texture2D.whiteTexture);
         GUI.color = Color.white;
+    }
+
+    // The size this style needs for the words to fit on one line of that width.
+    static readonly GUIContent said = new GUIContent();
+    static int SizeFor(GUIStyle style, string s, float width)
+    {
+        int was = style.fontSize, size = was;
+        said.text = s;
+        for (; size > 10; size--) { style.fontSize = size; if (style.CalcSize(said).x <= width) break; }
+        style.fontSize = was;
+        return size;
+    }
+
+    // Smaller words rather than words cut off.
+    public static void OneLine(Rect r, string s, GUIStyle style)
+    {
+        int was = style.fontSize;
+        style.fontSize = SizeFor(style, s, r.width);
+        GUI.Label(r, s, style);
+        style.fontSize = was;
+    }
+    public static bool OneLineButton(Rect r, string s, GUIStyle style)
+    {
+        int was = style.fontSize;
+        style.fontSize = SizeFor(style, s, r.width);
+        bool hit = GUI.Button(r, s, style);
+        style.fontSize = was;
+        return hit;
+    }
+
+    // A box to tick: Unity's own is too small and dark to read here.
+    static GUIStyle checkText;
+    public static bool Check(Rect r, bool on, string label)
+    {
+        var box = new Rect(r.x, r.y + 3f, 20f, 20f);
+        GUI.DrawTexture(box, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0.01f, 0.04f, 0.07f, 0.95f), 0f, 4f);
+        GUI.DrawTexture(box, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, Cyan, on ? 2f : 1f, 4f);
+        if (on) GUI.DrawTexture(new Rect(box.x + 5f, box.y + 5f, 10f, 10f), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, Cyan, 0f, 2f);
+        return GUI.Toggle(r, on, label, checkText);
     }
 
     // Rounded progress bar: dark track, coloured fill.

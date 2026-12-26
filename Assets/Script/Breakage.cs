@@ -72,16 +72,26 @@ public class Breakage : MonoBehaviour
         while (again.MoveNext()) yield return null;
     }
 
-    // Whatever was knocked down before the place was last lowered.
-    public IEnumerator Restore()
+    // Whatever was knocked down before we saw it: no fire, no noise, a few a step.
+    // Reading and writing the mesh is most of the cost, so a step does it once.
+    public IEnumerator Restore(int step = 8)
     {
-        foreach (int i in new List<int>(fallen))
+        var due = new List<int>();
+        foreach (int i in fallen) if (i < pieces.Count && !pieces[i].down) due.Add(i);
+        for (int n = 0; n < due.Count; n += step)
         {
-            if (i >= pieces.Count) continue;
-            Crush(i, false, Vector3.forward);
+            Unpack();
+            for (int i = n; i < due.Count && i < n + step; i++) Crush(due[i], false, Vector3.forward);
+            Pack();
             yield return null;
         }
     }
+
+    // All of it now: somebody has just arrived.
+    public void Catch() { var all = Restore(Mathf.Max(1, pieces.Count)); while (all.MoveNext()) { } }
+
+    void Unpack() { if (mesh != null) { mesh.GetVertices(v); mesh.GetColors(c); } }
+    void Pack() { if (mesh != null) { mesh.SetVertices(v); mesh.SetColors(c); } }
 
     public void AddWall(int part, Transform parent, Vector3 mid, Quaternion rot, Vector3 size)
     {
@@ -159,19 +169,20 @@ public class Breakage : MonoBehaviour
         if (pieces[part].down) return;
         fallen.Add(part);
         Crew.Felled(this, part, way);
+        Unpack();
         Vector3 at = Crush(part, true, way);
+        Pack();
+        if (Application.isPlaying) Gather.Broke(this, pieces[part].run.grade, pieces[part].run.sits, at);
         if (Fell != null) Fell(part, at, pieces[part].run.grade);
     }
 
-    // Returns the middle of its footprint.
+    // Between Unpack and Pack. Returns the middle of its footprint.
     Vector3 Crush(int part, bool show, Vector3 way)
     {
         var p = pieces[part];
         p.down = true;
         int v0 = p.run.v0, v1 = p.run.v1;
         if (mesh == null || v1 <= v0) return transform.position;
-        mesh.GetVertices(v);
-        mesh.GetColors(c);
         Vector3 lo = v[v0], hi = lo;
         for (int i = v0; i < v1; i++) { lo = Vector3.Min(lo, v[i]); hi = Vector3.Max(hi, v[i]); }
         if (p.run.sits) lo.y = Mathf.Max(lo.y, Mathf.Min(p.run.low, hi.y));
@@ -194,6 +205,7 @@ public class Breakage : MonoBehaviour
                 else { Blaze.Fireball(m.position, 7f); m.gameObject.SetActive(false); }
             if (!rock) Blaze.Fireball(at + Vector3.up * Mathf.Min(tall * 0.2f, 14f), Mathf.Clamp(wide * 0.35f, 2.5f, 13f));
             else Blaze.Wave(at, wide * 0.4f, 9f, Mathf.Clamp(wide * 0.3f, 3f, 14f), 0.75f);
+            if (tall > 12f) SFX.Play(SFX.Id.Rubble, at, 0.9f, tall > 60f ? 0.75f : 1f);
             SFX.Play(tall > 24f ? SFX.Id.BigBoom : SFX.Id.Boom, at, 1f, tall > 60f ? 0.6f : 0.85f);
             // And then it burns for a while.
             if (!rock && !p.run.gone)
@@ -223,8 +235,6 @@ public class Breakage : MonoBehaviour
             k.a = 1f; // the lights are out
             c[i] = k;
         }
-        mesh.SetVertices(v);
-        mesh.SetColors(c);
 
         foreach (var w in p.walls)
         {
@@ -327,8 +337,13 @@ public class OwnMesh : MonoBehaviour
     void OnDestroy()
     {
         var f = GetComponent<MeshFilter>();
-        if (f == null || f.sharedMesh == null) return;
-        if (Application.isPlaying) Destroy(f.sharedMesh); else DestroyImmediate(f.sharedMesh);
+        if (f != null) Free(f.sharedMesh);
+    }
+
+    public static void Free(Object made)
+    {
+        if (made == null) return;
+        if (Application.isPlaying) Destroy(made); else DestroyImmediate(made);
     }
 }
 

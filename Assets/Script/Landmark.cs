@@ -1145,25 +1145,19 @@ public class Landmark : MonoBehaviour
 
     public Breakage Walls { get; private set; }
     readonly HashSet<int> fallen = new HashSet<int>();
-    public void Fell(int part, Vector3 way) { if (part < 0) return; if (Raised && part < Walls.Count) Walls.Topple(part, way); else fallen.Add(part); }
+    public void Fell(int part, Vector3 way) { if (part < 0) return; if (Raised && part < Walls.Count && !Crew.Replaying) Walls.Topple(part, way); else fallen.Add(part); }
 
     public void Lower()
     {
         run++;
         Raised = false;
-        Scrap(rock);
-        Scrap(mesh);
+        OwnMesh.Free(rock);
+        OwnMesh.Free(mesh);
         rock = null;
         mesh = null;
     }
 
     void OnDestroy() { Lower(); }
-
-    static void Scrap(Object o)
-    {
-        if (o == null) return;
-        if (Application.isPlaying) Destroy(o); else DestroyImmediate(o);
-    }
 
     // Boxes filling the rock around one stretch of its axis, a touch inside the
     // surface so nobody ever hits thin air.

@@ -117,7 +117,7 @@ public class StoryRig : MonoBehaviour
         Walls.Fell = (part, at, size) => Down++;
     }
 
-    void OnDestroy() { if (mesh != null) { if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh); } }
+    void OnDestroy() { OwnMesh.Free(mesh); }
 
     void One(KitMesh k, Vector3 p, float deg, int i)
     {

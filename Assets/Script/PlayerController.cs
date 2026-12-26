@@ -1,11 +1,9 @@
 using UnityEngine;
 
-// Reads input and feeds it to the Ship. W/S throttle, mouse pitch/yaw,
-// Q/E roll, Shift boost, X brake, Space/LMB fire,
-// K turns auto-aim on and off, R or the middle button sends a missile, B drops flares.
-// Mk III hardware adds three: C blinks, Z flips, and RMB (or V) holds the
-// gun capacitors for a charged shot. Each is inert without the block that
-// grants it, so the keys are always safe to press.
+// Reads input and feeds it to the Ship: the mouse steers, Keys.cs says which key
+// does what. Mk III hardware and the tools (Gear.cs) are inert without the block
+// that grants them, so every key is always safe to press. Left or right tapped twice
+// sidesteps (RCS Mk II).
 public class PlayerController : MonoBehaviour
 {
     Ship ship;
@@ -48,15 +46,41 @@ public class PlayerController : MonoBehaviour
         lockT = 0.1f;
         var was = ship.Locked;
         ship.Locked = Targeting.Pick(ship, gm.Ships, was);
-        if (ship.Locked != null && ship.Locked != was) SFX.Ui(SFX.Id.Click, 0.35f, 1.9f);
+        if (ship.Locked != null && ship.Locked != was) SFX.Ui(SFX.Id.Lock, 0.5f);
     }
+
+    readonly SideTap sidestep = new SideTap();
 
     void FireMissile()
     {
         var gm = GameManager.Instance;
         var at = ship.Locked != null ? ship.Locked : gm != null ? Targeting.Pick(ship, gm.Ships, null) : null;
         if (ship.TryMissile(at)) parked = Mathf.Min(parked, 0.001f);
-        else if (ship.HasMissiles) SFX.Ui(SFX.Id.Click, 0.5f, 0.6f);
+        else if (ship.HasMissiles) SFX.Ui(SFX.Id.Deny, 0.6f);
+    }
+
+    void Tool(int kind, bool down, bool held)
+    {
+        if (!down && !held || ship.Gear == null) return;
+        if (ship.Gear.Use(kind, down, held)) parked = Mathf.Min(parked, 0.001f);
+        else if (down && !ship.Gear.Has(kind) && GameManager.Instance != null)
+            GameManager.Instance.AnnounceMsg("NO " + ShipBlueprint.TypeName(Gear.BlockOf(kind)).ToUpper() + " ABOARD — FIT ONE IN THE SHIPYARD");
+    }
+
+    // Down or up; the next world remembers which.
+    void ToggleLanding()
+    {
+        var gm = GameManager.Instance;
+        string no = !ship.HasLanding ? "NO LANDING GEAR LEFT — SALVAGE BRINGS IT BACK" : gm == null || gm.Surface == null ? "LANDING GEAR ONLY WORKS OVER A PLANET" : "";
+        if (no.Length > 0)
+        {
+            SFX.Ui(SFX.Id.Deny, 0.6f);
+            if (gm != null) gm.AnnounceMsg(no);
+            return;
+        }
+        ship.SetLanding(!ship.LandingOn);
+        GameSettings.LandingGear = ship.LandingOn;
+        if (ship.LandingOn) Campaign.Did("LANDING");
     }
 
     static void ToggleAim()
@@ -82,6 +106,7 @@ public class PlayerController : MonoBehaviour
             ship.Boost = ship.Brake = ship.Turbo = false;
             ship.SetChargeHeld(false);
             ship.Locked = null;
+            TouchControls.ClearTaps();
             return;
         }
         TickLock();
@@ -90,53 +115,89 @@ public class PlayerController : MonoBehaviour
         if (TouchControls.Enabled)
         {
             ship.ThrustInput = TouchControls.Throttle;
-            ship.Boost = false;
+            ship.Boost = Race.On && TouchControls.TurboHeld; // the rivals burn all the way round
             ship.Brake = false;
-            ship.Turbo = TouchControls.TurboHeld;
+            ship.Turbo = TouchControls.TurboHeld && !Race.On;
             ship.TorqueInput = new Vector3(-TouchControls.Steer.y, TouchControls.Steer.x, 0f);
             if (TouchControls.AnchorTap) { TouchControls.AnchorTap = false; ship.SetAnchored(!ship.Anchored); }
             if (TouchControls.ArmorTap) { TouchControls.ArmorTap = false; ship.SetArmorMode(!ship.ArmorMode); }
             if (TouchControls.AimTap) { TouchControls.AimTap = false; ToggleAim(); }
             if (TouchControls.FlareTap) { TouchControls.FlareTap = false; ship.DropFlares(); }
             if (TouchControls.MissileTap) { TouchControls.MissileTap = false; FireMissile(); }
+            if (TouchControls.DodgeTap) { TouchControls.DodgeTap = false; ship.TryDodge(TouchControls.Steer.x < -0.1f ? -1 : 1); }
+            if (TouchControls.LandingTap) { TouchControls.LandingTap = false; ToggleLanding(); }
             if (TouchControls.BlinkTap) { TouchControls.BlinkTap = false; ship.TryBlink(); }
             if (TouchControls.FlipTap) { TouchControls.FlipTap = false; ship.TryFlip(); }
             ship.SetChargeHeld(TouchControls.ChargeHeld);
+            for (int i = 0; i < Gear.Kinds; i++) Tool(i, TouchControls.GearTap[i], TouchControls.GearHeld[i]);
             if (TouchControls.FireHeld && !TouchControls.ChargeHeld) Fire();
             return;
         }
 
-        ship.ThrustInput = Input.GetAxis("Vertical");
-        ship.Boost = Input.GetKey(KeyCode.LeftShift);
-        ship.Brake = Input.GetKey(KeyCode.X);
-        ship.Turbo = Input.GetKey(KeyCode.T);
+        ship.ThrustInput = Keys.Along;
+        ship.Boost = Keys.Held(Key.Boost);
+        ship.Brake = Keys.Held(Key.Brake);
+        ship.Turbo = Keys.Held(Key.Turbo) && !Race.On; // no straight-lining a race
 
         float sens = GameSettings.mouseSens * Web.MouseScale;
         float sign = GameSettings.invertY ? 1f : -1f;
         float pitch = Mathf.Clamp(Input.GetAxis("Mouse Y") * sens * sign, -1f, 1f);
         float yaw   = Mathf.Clamp(Input.GetAxis("Mouse X") * sens
-                                  + Input.GetAxis("Horizontal") * 0.8f, -1f, 1f); // A/D turn too
-        float roll  = Input.GetKey(KeyCode.Q) ? 1f : Input.GetKey(KeyCode.E) ? -1f : 0f;
+                                  + Keys.Across * 0.8f, -1f, 1f); // A/D turn too
+        float roll  = Keys.Held(Key.RollLeft) ? 1f : Keys.Held(Key.RollRight) ? -1f : 0f;
         ship.TorqueInput = new Vector3(pitch, yaw, roll);
 
-        if (Input.GetKeyDown(KeyCode.G)) ship.SetAnchored(!ship.Anchored);
-        if (Input.GetKeyDown(KeyCode.F)) ship.SetArmorMode(!ship.ArmorMode);
+        if (Keys.Down(Key.Anchor)) ship.SetAnchored(!ship.Anchored);
+        if (Keys.Down(Key.Armor)) ship.SetArmorMode(!ship.ArmorMode);
 
-        if (Input.GetKeyDown(KeyCode.K)) ToggleAim();
-        if (Input.GetKeyDown(KeyCode.B)) ship.DropFlares();
-        bool stuck = GameManager.Instance != null && GameManager.Instance.PlayerStranded; // R is the way home then
-        if (Input.GetMouseButtonDown(2) || !stuck && Input.GetKeyDown(KeyCode.R)) FireMissile();
+        if (Keys.Down(Key.Landing)) ToggleLanding();
+        if (Keys.Down(Key.AutoAim)) ToggleAim();
+        if (Keys.Down(Key.Flares)) ship.DropFlares();
+        bool stuck = GameManager.Instance != null && GameManager.Instance.PlayerStranded; // the same key is the way home then
+        if (!stuck && Keys.Down(Key.Missile)) FireMissile();
+
+        int step = sidestep.Feed(Keys.Held(Key.Left), Keys.Held(Key.Right), Time.time);
+        if (step != 0) ship.TryDodge(step);
 
         // Mk III manoeuvres.
-        if (Input.GetKeyDown(KeyCode.C)) ship.TryBlink();
-        if (Input.GetKeyDown(KeyCode.Z)) ship.TryFlip();
+        if (Keys.Down(Key.Blink)) ship.TryBlink();
+        if (Keys.Down(Key.Flip)) ship.TryFlip();
+
+        for (int i = 0; i < Gear.Kinds; i++) Tool(i, Keys.Down(Key.Laser + i), Keys.Held(Key.Laser + i));
 
         // Alt-fire winds the capacitors; normal fire stays suppressed until
         // the charged bolt goes (Ship.SetChargeHeld owns that rule).
-        bool charging = Input.GetMouseButton(1) || Input.GetKey(KeyCode.V);
+        bool charging = Keys.Held(Key.Charge);
         ship.SetChargeHeld(charging);
 
-        if (!charging && (Input.GetKey(KeyCode.Space) || Input.GetMouseButton(0)))
+        if (!charging && Keys.Held(Key.Fire))
             Fire();
+    }
+}
+
+// Left and right also turn the ship, so only two quick taps on the same side count: a
+// short press, let go, and pressed again at once. Holding or correcting never does.
+public class SideTap
+{
+    public const float Short = 0.2f, Gap = 0.22f;
+    const int Both = 2;
+    int held, tapped;
+    float since;
+
+    // -1 or 1 on the frame of the second press.
+    public int Feed(bool left, bool right, float now)
+    {
+        int side = left && right ? Both : left ? -1 : right ? 1 : 0;
+        if (side == held) return 0;
+        bool quick = now - since <= (held != 0 ? Short : Gap);
+        int was = held;
+        held = side;
+        since = now;
+        if (side == 0) { tapped = quick && was != Both ? was : 0; return 0; }
+        bool twice = was == 0 && quick && tapped == side;
+        tapped = 0;
+        if (!twice) return 0;
+        since = float.MinValue; // this press is spent: it can't be the first of another two
+        return side;
     }
 }

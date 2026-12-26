@@ -6,6 +6,11 @@ using UnityEngine;
 // with it, so leaving a world drops the job. Runs from GameManager.Update via
 // Tick; HUD buttons only set flags. Finished jobs are campaign flags, so the
 // save, the browser mirror and the save code carry them for free.
+//
+// With friends about, finding things, mending things and clearing the sky are
+// shared (Together): whoever took the job runs it, the rest have it as a job in
+// hand too (`lead` is whose it is) and are paid if they did some of it. Errands,
+// passengers, races and chases are one rider's own.
 public class Jobs : MonoBehaviour
 {
     public class Offer
@@ -113,11 +118,13 @@ public class Jobs : MonoBehaviour
             if (walking && to.magnitude < Reach) Near = o;
         }
 
-        bool drop = askDrop || Active != null && !TouchControls.Enabled && !gm.MapShown && Input.GetKeyDown(KeyCode.J);
+        bool drop = askDrop || Active != null && !TouchControls.Enabled && !gm.MapShown && !gm.Paused && Keys.Down(Key.DropJob);
         if (askTake && Near != null) Take(gm, Near);
-        else if (drop && Active != null) End(gm, false, "JOB DROPPED");
+        else if (drop && Active != null) { if (lead >= 0) notAgain = JobOf(lead, Active.index); End(gm, false, lead >= 0 ? "LEFT THEM TO IT" : "JOB DROPPED"); }
         askTake = askDrop = false;
         if (Active != null) Work(gm, me, walking, dt);
+        if (Crew.On) Tell();
+        else if (lead >= 0) End(gm, false, "YOUR FRIEND HAS GONE");
 
         textT -= dt;
         if (textT <= 0f) { textT = 0.1f; RefreshText(me); }
@@ -458,12 +465,10 @@ public class Jobs : MonoBehaviour
                     s.work += dt / (job.kind == JobKind.Gather ? 0.01f : 3f);
                     Work01 = Mathf.Clamp01(s.work);
                     if (s.work < 1f) continue;
-                    s.gone = true;
-                    doneCount++;
-                    FX.Flash(Here(s.at) + Vector3.up * 2f, new Color(0.4f, 1f, 0.7f), 3f, 0.4f);
-                    SFX.Ui(SFX.Id.Confirm, 0.8f, 0.95f + doneCount * 0.07f);
-                    if (job.kind == JobKind.Gather) s.body.gameObject.SetActive(false);
+                    if (lead >= 0) { assisted = true; Crew.Say("JH|" + Crew.Me + "|P" + lead + "|" + What(Active.index) + "|" + spots.IndexOf(s)); }
+                    Finish(s);
                 }
+                if (lead >= 0) break; // theirs to call
                 if (doneCount >= spots.Count) { End(gm, true, job.done); return; }
                 break;
 
@@ -478,6 +483,95 @@ public class Jobs : MonoBehaviour
                 break;
         }
         if (limit > 0f && clock > limit) End(gm, false, job.kind == JobKind.Chase ? "THEY GOT AWAY" : "TOO LATE");
+    }
+
+    void Finish(Spot s)
+    {
+        s.gone = true;
+        doneCount++;
+        FX.Flash(Here(s.at) + Vector3.up * 2f, new Color(0.4f, 1f, 0.7f), 3f, 0.4f);
+        SFX.Ui(SFX.Id.Confirm, 0.8f, 0.95f + doneCount * 0.07f);
+        if (Active.job.kind == JobKind.Gather) s.body.gameObject.SetActive(false);
+    }
+
+    // ── With friends ─────────────────────────────────────────────────────────
+
+    const float Again = 2f, Silence = 8f, ComeAlong = 1500f;
+    int lead = -1;               // the friend whose job this is; -1, it's mine
+    bool assisted;
+    float heardAt, sinceT, tellT;
+    int told = -1;               // what was last said, so a change goes out at once
+    long notAgain = -1;          // the friend's job this pilot walked away from
+
+    public static bool Together(JobKind k) => k == JobKind.Gather || k == JobKind.Repair || k == JobKind.Raid;
+    public bool Raiding => Active != null && lead < 0 && Active.job.kind == JobKind.Raid;
+    static long JobOf(int who, int index) => who * 100L + index;
+    string What(int index) => "J" + def.name + ":" + index;
+
+    int Done { get { int bits = 0; for (int i = 0; i < spots.Count && i < 31; i++) if (spots[i].gone) bits |= 1 << i; return bits; } }
+
+    void Say(int index, int state)
+    {
+        Crew.Say(new JobNews { from = Crew.Me, zone = def.name, index = index, state = state, tally = doneCount, done = Done }.Write());
+    }
+
+    void Tell()
+    {
+        if (Active == null) return;
+        if (lead >= 0)
+        {
+            if (Time.unscaledTime - heardAt > Silence) End(GameManager.Instance, false, "YOUR FRIEND HAS GONE");
+            return;
+        }
+        if (!Together(Active.job.kind)) return;
+        tellT -= Time.unscaledDeltaTime;
+        if (tellT > 0f && told == doneCount) return;
+        tellT = Again;
+        told = doneCount;
+        Say(Active.index, ContractNews.Flying);
+    }
+
+    // News of a friend's job on this world.
+    public void Hear(GameManager gm, JobNews n)
+    {
+        if (n == null || n.zone != def.name || n.index >= Offers.Count || gm.Scripted || gm.Focus == null) return;
+        var o = Offers[n.index];
+        if (!Together(o.job.kind)) return;
+        bool mine = Active == o && lead == n.from;
+        if (n.state != ContractNews.Flying)
+        {
+            if (notAgain == JobOf(n.from, n.index)) notAgain = -1;
+            if (!mine) return;
+            Catch(n);
+            if (o.job.kind == JobKind.Raid && Crew.HitAt > sinceT) assisted = true;
+            if (n.state == ContractNews.Paid && assisted) End(gm, true, "");
+            else End(gm, false, n.state == ContractNews.Paid ? Crew.Pilot(n.from) + " FINISHED THE JOB" : Crew.Pilot(n.from) + " DROPPED THE JOB");
+            return;
+        }
+        if (!mine)
+        {
+            if (Active != null || notAgain == JobOf(n.from, n.index) || !o.placed) return;
+            if (Flat(Here(o.at) - gm.Focus.position) > ComeAlong + o.town.Radius) return;
+            Take(gm, o);
+            lead = n.from;
+            sinceT = Time.time;
+            gm.AnnounceMsg("HELPING " + Crew.Pilot(lead) + " — " + o.job.title);
+        }
+        heardAt = Time.unscaledTime;
+        Catch(n);
+    }
+
+    void Catch(JobNews n)
+    {
+        if (Active.job.kind == JobKind.Raid) { doneCount = Mathf.Min(n.tally, Active.job.count); return; }
+        for (int i = 0; i < spots.Count && i < 31; i++) if (!spots[i].gone && (n.done & 1 << i) != 0) Finish(spots[i]);
+    }
+
+    // A friend did one of the things my job needs.
+    public void Helped(GameManager gm, string what, int spot)
+    {
+        if (Active == null || lead >= 0 || what != What(Active.index) || spot < 0 || spot >= spots.Count || spots[spot].gone || !Together(Active.job.kind)) return;
+        Finish(spots[spot]); // the next Work sees whether that was the last
     }
 
     static float Flat(Vector3 d) => new Vector2(d.x, d.z).magnitude;
@@ -560,6 +654,19 @@ public class Jobs : MonoBehaviour
     void Fight(GameManager gm, Vector3 me)
     {
         if (gm.Foot != null || gm.PlayerShip == null) return;
+        if (lead >= 0)
+        {
+            // Their raiders fly here as avatars: point at the nearest.
+            float least = float.MaxValue;
+            goal = world.Center + new Vector3(Active.town.Home.x, Active.town.Ground + 180f, Active.town.Home.y);
+            foreach (var s in gm.Ships)
+            {
+                if (s == null || s.faction != Faction.Enemy || (s.transform.position - me).sqrMagnitude >= least) continue;
+                least = (s.transform.position - me).sqrMagnitude;
+                goal = s.transform.position;
+            }
+            return;
+        }
         for (int i = raiders.Count - 1; i >= 0; i--)
             if (raiders[i] == null || !gm.Ships.Contains(raiders[i])) { raiders.RemoveAt(i); doneCount++; }
         if (doneCount >= Active.job.count) { End(gm, true, Active.job.done); return; }
@@ -578,6 +685,9 @@ public class Jobs : MonoBehaviour
     void End(GameManager gm, bool won, string note)
     {
         var o = Active;
+        if (Crew.On && lead < 0 && Together(o.job.kind)) Say(o.index, won ? ContractNews.Paid : ContractNews.Dropped);
+        lead = told = -1;
+        assisted = false;
         Active = null;
         foreach (var s in spots) if (s.body != null) Destroy(s.body.gameObject);
         spots.Clear();
@@ -593,6 +703,7 @@ public class Jobs : MonoBehaviour
             bool first = !o.Done;
             gm.OnLevelUp(Progression.OnJob(first ? o.job.Xp : 0, first ? o.job.Pay : o.job.PayAgain));
             Campaign.SetFlag(JobBook.Flag(def.name, o.index));
+            if (gm.Focus != null) Gather.Take(Loot.Thanks(def.weather), gm.Focus.position + Vector3.up * 2f);
             int left = Offers.Count - DoneCount;
             gm.AnnounceMsg("JOB DONE   +" + (first ? o.job.Pay : o.job.PayAgain) + " CREDITS");
             if (first && left == 0)
@@ -602,7 +713,7 @@ public class Jobs : MonoBehaviour
             }
             Progression.Flush();
             Quote(gm, o.job.who, o.job.done);
-            SFX.Ui(SFX.Id.Warp, 0.6f, 1.6f);
+            SFX.Ui(SFX.Id.Fanfare, 0.6f, 1.19f);
         }
         else
         {

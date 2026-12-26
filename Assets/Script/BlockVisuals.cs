@@ -34,6 +34,7 @@ public static class BlockVisuals
     // The first part drawn is the body, centred on the cell.
     static void Draw(BlockDef def, Faction f, int look)
     {
+        if (!def.Plain && Shapes.Fits(def.type)) { DrawShaped(def, f, look); return; }
         Color accent = FX.Accent(f);
         // mk2 = "the fancier silhouette", which Mk III inherits and then adds
         // its own violet-gold hardware on top of.
@@ -74,7 +75,7 @@ public static class BlockVisuals
                 Cone(new Vector3(0f, 0f, deep - 0.01f), Vector3.back, 0.1f, 0.02f, 0.13f, bare, 8);
                 for (int k = 0; k < 3; k++)
                     Strut(new Vector3(0f, 0f, deep - 0.03f) + Spin(k * 60f) * throat, new Vector3(0f, 0f, deep - 0.03f) - Spin(k * 60f) * throat, 0.035f, 0.03f, dark);
-                Part(MeshFactory.CreateBell(bell * 1.02f, bell * 1.02f, 0.05f), new Vector3(0f, 0f, mouth + 0.05f), Vector3.one, bare, Quaternion.LookRotation(Vector3.back)); // rolled lip
+                Part(MeshFactory.CreateBell(bell * 1.02f, bell * 1.02f, 0.05f), new Vector3(0f, 0f, mouth + 0.035f), Vector3.one, bare, Quaternion.LookRotation(Vector3.back)); // rolled lip, past the bell's own edge
                 for (int k = 0; k < 8; k++) // stiffeners down the outside
                     Strut(Spin(k * 45f + 22.5f) * 0.23f + Vector3.back * 0.45f, Spin(k * 45f + 22.5f) * (bell + 0.005f) + Vector3.forward * (mouth + 0.05f), 0.035f, 0.035f, panel);
                 // Propellant lines in the body's cut corners, bending in to the collar.
@@ -102,7 +103,7 @@ public static class BlockVisuals
                                      0.7f, 0.5f, FX.TexVent, 2f));
                 if (!mk3)
                     for (int k = -2; k <= 2; k++) // its fins
-                        Cube(new Vector3(k * 0.13f, 0.475f, -0.04f), new Vector3(0.03f, 0.05f, 0.58f), dark);
+                        Cube(new Vector3(k * 0.13f, 0.495f, -0.04f), new Vector3(0.03f, 0.05f, 0.58f), dark); // proud of the plate: level with it, they flicker
                 if (mk2)
                 {
                     Cube(new Vector3(0.5f, 0f, -0.1f), new Vector3(0.1f, 0.5f, 0.75f), dark);
@@ -252,6 +253,103 @@ public static class BlockVisuals
                     Cone(new Vector3(x, y, 0.54f), Vector3.forward, r * 0.8f, r * 0.55f, 0.12f, nose);
                     Cone(new Vector3(x, y, 0.66f), Vector3.forward, r * 0.55f, 0.01f, 0.1f, nose);
                 }
+                break;
+            }
+
+            case BlockType.Laser:
+            case BlockType.Web:
+            case BlockType.Tether:
+            case BlockType.Pulse:
+                DrawGear((Gear.Kind)(def.type - BlockType.Laser), def.mk, block, dark, panel, bare);
+                break;
+
+            case BlockType.Heat:
+            {
+                // A flower of gold mirrors folded round a lamp: more petals, and
+                // a second row of them, with each mark.
+                Chamfer(new Vector3(0f, -0.16f, 0f), new Vector3(0.88f, 0.5f, 0.88f), dark);
+                for (int k = 0; k < 4; k++)
+                {
+                    Vector3 o = Quaternion.Euler(0f, k * 90f, 0f) * Vector3.forward, across = Vector3.Cross(Vector3.up, o);
+                    Cube(o * 0.445f + Vector3.down * 0.16f, Abs(across * 0.52f + Vector3.up * 0.26f + o * 0.04f), panel);
+                    Studs(o * 0.468f + Vector3.down * 0.16f, across * 0.2f, Vector3.up * 0.08f, bare);
+                    Vector3 c = Quaternion.Euler(0f, 45f + k * 90f, 0f) * Vector3.forward * 0.5f;
+                    Pipe(c + Vector3.down * 0.38f, c * 0.62f + Vector3.up * 0.16f, 0.03f, bare, 6); // struts under the leaves
+                }
+                Cone(new Vector3(0f, 0.09f, 0f), Vector3.up, 0.3f, 0.2f, 0.12f, bare, 12);
+                Material lit = FX.Standard(Color.black, (mk3 ? exotic : new Color(1f, 0.62f, 0.2f)) * 2.4f, 0f, 0.5f);
+                Part(MeshFactory.CreateSphereMesh(), new Vector3(0f, 0.27f, 0f), Vector3.one * 0.13f, lit);
+                int leaves = mk2 ? 8 : 6;
+                for (int row = 0; row < (mk3 ? 2 : 1); row++)
+                    for (int k = 0; k < leaves; k++)
+                    {
+                        Quaternion turn = Quaternion.Euler(0f, (k + row * 0.5f) * 360f / leaves, 0f), open = turn * Quaternion.Euler(row == 0 ? -24f : -52f, 0f, 0f);
+                        float far = row == 0 ? 0.33f : 0.25f, wide = 2f * Mathf.PI * far / leaves * 0.86f;
+                        Part(MeshFactory.ChamferMesh(), turn * new Vector3(0f, row == 0 ? 0.24f : 0.34f, far), new Vector3(wide, 0.035f, row == 0 ? 0.36f : 0.26f), block, open);
+                        if (row == 0) Part(MeshFactory.CubeMesh(), turn * new Vector3(0f, 0.222f, far), new Vector3(0.03f, 0.03f, 0.34f), bare, open); // rib
+                    }
+                break;
+            }
+
+            case BlockType.Turret: DrawMount(mk2, mk3, block, dark, panel, bare, lamp); break; // its guns turn: DrawHead
+
+            case BlockType.Landing: DrawHousing(mk2, mk3, block, dark, panel, bare, lamp); break; // its legs fold: DrawLeg
+
+            case BlockType.Hangar:
+            {
+                // A bay with its lights on, open toward +Z: approach lamps round
+                // the mouth, and a fighter's nose just inside.
+                Chamfer(Vector3.zero, new Vector3(0.94f, 0.94f, 0.4f), block);
+                Material glow = FX.Standard(Color.black, (mk3 ? exotic : new Color(0.55f, 0.8f, 1f)) * 2.2f, 0f, 0.5f);
+                Material warn = FX.Standard(new Color(0.42f, 0.34f, 0.12f), Color.black, 0.5f, 0.45f, FX.TexHazard, 2f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Cube(new Vector3(side * 0.44f, 0f, 0.02f), new Vector3(0.12f, 1f, 0.96f), panel);
+                    Cube(new Vector3(0f, side * 0.44f, 0.02f), new Vector3(0.98f, 0.12f, 0.96f), panel);
+                    Cube(new Vector3(side * 0.44f, 0f, 0.49f), new Vector3(0.13f, 1.01f, 0.05f), warn);
+                    Cube(new Vector3(0f, side * 0.44f, 0.49f), new Vector3(0.8f, 0.13f, 0.05f), warn);
+                    Cube(new Vector3(side * 0.36f, 0f, 0.3f), new Vector3(0.03f, 0.05f, 0.36f), glow);
+                    for (int k = 0; k < 4; k++) Cube(new Vector3(side * 0.12f, -0.375f, 0.2f + k * 0.09f), new Vector3(0.05f, 0.012f, 0.05f), glow); // the way in
+                    Cube(new Vector3(side * 0.505f, 0f, -0.1f), new Vector3(0.03f, 0.5f, 0.5f), dark); // blast doors, slid back
+                    Studs(new Vector3(side * 0.522f, 0f, -0.1f), Vector3.up * 0.2f, Vector3.forward * 0.2f, bare);
+                }
+                Cube(new Vector3(0f, 0f, 0.215f), new Vector3(0.78f, 0.78f, 0.02f), dark);
+                Cube(new Vector3(0f, 0.33f, 0.3f), new Vector3(0.6f, 0.03f, 0.1f), glow);
+                Cone(new Vector3(0f, -0.08f, 0.22f), Vector3.forward, 0.12f, 0.02f, 0.24f, bare, 8); // her nose, her wings
+                Cube(new Vector3(0f, -0.1f, 0.26f), new Vector3(0.52f, 0.03f, 0.1f), bare);
+                Cube(new Vector3(0f, 0f, -0.47f), new Vector3(0.7f, 0.7f, 0.06f), dark);
+                for (int k = 0; k < def.mk; k++) Cube(new Vector3((k - (def.mk - 1) * 0.5f) * 0.18f, 0.508f, 0.2f), new Vector3(0.08f, 0.012f, 0.3f), glow); // marks, by count
+                if (mk2) Cube(new Vector3(0f, 0.5f, -0.2f), new Vector3(0.6f, 0.07f, 0.4f), dark);
+                break;
+            }
+
+            case BlockType.Drive:
+            {
+                // A capital engine: a bell as long as its housing, hooped and
+                // braced, with a furnace in it.
+                Chamfer(Vector3.zero, new Vector3(0.98f, 0.98f, 0.86f), block, 0.08f);
+                Color burn = mk3 ? new Color(0.75f, 0.5f, 1f) : mk2 ? new Color(0.45f, 0.75f, 1f) : new Color(1f, 0.55f, 0.18f);
+                Material fire = FX.Standard(Color.black, burn * 3.2f, 0f, 0.5f), coil = FX.Standard(Color.black, burn * 1.8f, 0f, 0.5f);
+                Prism(new Vector3(0f, 0f, -0.38f), Vector3.back, 0.53f, 0.14f, panel);
+                Part(MeshFactory.CreateBell(0.3f, 0.5f, 1.05f), new Vector3(0f, 0f, -0.45f), Vector3.one, dark, Quaternion.LookRotation(Vector3.back));
+                Cone(new Vector3(0f, 0f, -0.92f), Vector3.back, 0.4f, 0.4f, 0.012f, fire);
+                Cone(new Vector3(0f, 0f, -0.93f), Vector3.back, 0.16f, 0.03f, 0.3f, fire, 10);
+                for (int k = 0; k < 3; k++) // hoops
+                    Part(MeshFactory.CreateBell(0.4f + k * 0.055f, 0.41f + k * 0.055f, 0.06f), new Vector3(0f, 0f, -0.72f - k * 0.3f), Vector3.one, k == 2 ? bare : panel, Quaternion.LookRotation(Vector3.back));
+                for (int k = 0; k < 8; k++)
+                    Strut(Spin(k * 45f + 22.5f) * 0.35f + Vector3.back * 0.48f, Spin(k * 45f + 22.5f) * 0.51f + Vector3.back * 1.42f, 0.05f, 0.05f, k % 2 == 0 ? panel : bare);
+                for (int k = 0; k < 4; k++) // pumps in the corners, feeding back into the bell
+                {
+                    Vector3 o = Spin(45f + k * 90f);
+                    Pipe(o * 0.6f + Vector3.forward * 0.3f, o * 0.6f + Vector3.back * 0.34f, 0.08f, bare, 10);
+                    Pipe(o * 0.6f + Vector3.back * 0.34f, o * 0.38f + Vector3.back * 0.66f, 0.05f, dark);
+                    Vector3 f0 = Spin(k * 90f);
+                    Cube(f0 * 0.49f, Abs(f0 * 0.05f + Spin(k * 90f + 90f) * 0.4f + Vector3.forward * 0.5f), dark);
+                    for (int q = -1; q <= 1; q++) Cube(f0 * 0.515f + Vector3.forward * q * 0.15f, Abs(f0 * 0.02f + Spin(k * 90f + 90f) * 0.34f + Vector3.forward * 0.05f), coil);
+                }
+                Cube(new Vector3(0f, 0f, 0.44f), new Vector3(0.7f, 0.7f, 0.06f), panel);
+                if (mk2) Part(MeshFactory.CreateBell(0.53f, 0.53f, 0.05f), new Vector3(0f, 0f, -0.55f), Vector3.one, coil, Quaternion.LookRotation(Vector3.back));
+                if (mk3) Part(MeshFactory.CreateBell(0.54f, 0.54f, 0.05f), new Vector3(0f, 0f, -1.42f), Vector3.one, coil, Quaternion.LookRotation(Vector3.back));
                 break;
             }
 
@@ -482,14 +580,337 @@ public static class BlockVisuals
                     Pipe(o + Vector3.up * 0.44f, o + Vector3.up * 0.535f, 0.05f, bare);
                     Pipe(o + Vector3.down * 0.44f, o + Vector3.down * 0.535f, 0.05f, bare);
                 }
-                // Containment ring; Mk II winds a second one across it.
+                // Containment ring. Mk II winds a second one across it, Mk III a third.
                 Material ring = FX.Standard(Color.black,
                     (mk3 ? exotic : accent) * (mk2 ? 2.6f : 2f), 0f, 0.5f);
                 Prism(new Vector3(0f, 0f, -0.03f), Vector3.forward, 0.56f, 0.06f, ring);
                 if (mk2) Prism(new Vector3(0f, -0.03f, 0f), Vector3.up, 0.58f, 0.06f, ring);
+                if (mk3) Prism(new Vector3(-0.03f, 0f, 0f), Vector3.right, 0.6f, 0.06f, ring);
                 break;
             }
         }
+    }
+
+    // What a turret stands on.
+    static void DrawMount(bool mk2, bool mk3, Material block, Material dark, Material panel, Material bare, Material lamp)
+    {
+        Chamfer(Vector3.zero, new Vector3(0.94f, 0.3f, 0.94f), block);
+        Cube(new Vector3(0f, -0.3f, 0f), new Vector3(0.96f, 0.38f, 0.96f), block);
+        Prism(new Vector3(0f, 0.13f, 0f), Vector3.up, 0.5f, 0.09f, panel);
+        Cone(new Vector3(0f, 0.2f, 0f), Vector3.up, 0.4f, 0.4f, 0.05f, bare, 20);
+        for (int k = 0; k < 4; k++)
+        {
+            Vector3 o = Quaternion.Euler(0f, k * 90f, 0f) * Vector3.forward, across = Vector3.Cross(Vector3.up, o);
+            Cube(o * 0.485f + Vector3.down * 0.27f, Abs(across * 0.56f + Vector3.up * 0.26f + o * 0.04f), panel); // magazine doors
+            Studs(o * 0.507f + Vector3.down * 0.27f, across * 0.22f, Vector3.up * 0.09f, bare);
+            Cube(o * 0.475f + Vector3.up * 0.02f, Abs(across * 0.4f + Vector3.up * 0.03f + o * 0.012f), lamp);
+            if (mk2) Cube(Quaternion.Euler(0f, 45f + k * 90f, 0f) * Vector3.forward * 0.6f + Vector3.up * 0.1f, new Vector3(0.12f, 0.16f, 0.12f), dark);
+        }
+    }
+
+    // And its guns, about the point they turn on. +Z is where they fire.
+    static void DrawHead(BlockDef def, Faction f)
+    {
+        bool mk2 = def.mk >= 2, mk3 = def.mk >= 3;
+        Color accent = FX.Accent(f), exotic = Color.Lerp(accent, new Color(1f, 0.72f, 0.25f), 0.65f);
+        Material dark = FX.Standard(new Color(0.09f, 0.09f, 0.11f), Color.black, 0.8f, 0.6f, FX.TexBrushed, 2f);
+        Material bare = FX.Standard(new Color(0.46f, 0.47f, 0.5f), Color.black, 0.9f, 0.62f, FX.TexBrushed, 2f);
+        Material block = FX.BlockMat(f, def), tip = FX.Standard(Color.black, (mk3 ? exotic : accent) * 2.4f, 0f, 0.5f);
+        Chamfer(Vector3.zero, new Vector3(0.62f, 0.3f, 0.6f), block);
+        Cube(new Vector3(0f, 0.1f, -0.12f), new Vector3(0.44f, 0.18f, 0.36f), dark);
+        Cube(new Vector3(0f, 0.03f, -0.33f), new Vector3(0.4f, 0.22f, 0.1f), bare);                        // counterweight
+        for (int side = -1; side <= 1; side += 2) Cube(new Vector3(side * 0.33f, 0f, 0f), new Vector3(0.06f, 0.2f, 0.42f), dark);
+        Cone(new Vector3(0.17f, 0.17f, 0.06f), Vector3.forward, 0.05f, 0.06f, 0.14f, bare, 8);             // sight
+        Cone(new Vector3(0.17f, 0.17f, 0.195f), Vector3.forward, 0.045f, 0.045f, 0.01f, tip, 8);
+        float far = mk3 ? 1.25f : 1.05f;
+        for (int i = 0; i < (mk2 ? 2 : 1); i++)
+        {
+            float x = mk2 ? (i - 0.5f) * 0.28f : 0f;
+            Prism(new Vector3(x, 0f, 0.26f), Vector3.forward, 0.12f, 0.18f, dark);
+            Pipe(new Vector3(x, 0f, 0.4f), new Vector3(x, 0f, far), mk2 ? 0.055f : 0.07f, dark, 10);
+            for (int k = 0; k < 3; k++) Cone(new Vector3(x, 0f, 0.5f + k * 0.12f), Vector3.forward, 0.09f, 0.09f, 0.035f, mk3 ? tip : bare, 10);
+            Prism(new Vector3(x, 0f, far), Vector3.forward, 0.095f, 0.1f, bare);
+            Cone(new Vector3(x, 0f, far + 0.1f), Vector3.forward, 0.055f, 0.04f, 0.02f, tip, 8);
+        }
+    }
+
+    // What the legs fold up into: a flat box with a repulsor in its belly.
+    static void DrawHousing(bool mk2, bool mk3, Material block, Material dark, Material panel, Material bare, Material lamp)
+    {
+        Chamfer(Vector3.zero, new Vector3(0.9f, 0.34f, 0.96f), block);
+        Cube(new Vector3(0f, 0.32f, 0f), new Vector3(0.96f, 0.36f, 0.96f), block);
+        Cube(new Vector3(0f, -0.175f, 0f), new Vector3(0.74f, 0.03f, 0.82f), dark);
+        Material warn = FX.Standard(new Color(0.42f, 0.34f, 0.12f), Color.black, 0.5f, 0.45f, FX.TexHazard, 2f);
+        for (int k = 0; k < 4; k++)
+        {
+            Vector3 o = Quaternion.Euler(0f, k * 90f, 0f) * Vector3.forward, across = Vector3.Cross(Vector3.up, o);
+            Cube(o * 0.485f + Vector3.up * 0.3f, Abs(across * 0.6f + Vector3.up * 0.16f + o * 0.03f), k % 2 == 0 ? panel : warn);
+            Studs(o * 0.502f + Vector3.up * 0.3f, across * 0.25f, Vector3.up * 0.05f, bare);
+            if (mk2) Cube(o * 0.485f + Vector3.up * 0.16f, Abs(across * 0.5f + Vector3.up * 0.03f + o * 0.014f), lamp);
+        }
+        // The pump that swings them, and the repulsor: one ring, two, then a lit crown.
+        Pipe(new Vector3(-0.3f, 0.06f, 0.49f), new Vector3(0.3f, 0.06f, 0.49f), 0.045f, bare, 8);
+        Pipe(new Vector3(-0.3f, 0.06f, -0.49f), new Vector3(0.3f, 0.06f, -0.49f), 0.045f, bare, 8);
+        Cone(new Vector3(0f, -0.18f, 0f), Vector3.down, 0.2f, 0.15f, 0.06f, panel, 12);
+        Cone(new Vector3(0f, -0.235f, 0f), Vector3.down, 0.11f, 0.11f, 0.012f, lamp, 12);
+        if (mk2) Part(MeshFactory.CreateBell(0.25f, 0.27f, 0.05f), new Vector3(0f, -0.18f, 0f), Vector3.one, bare, Quaternion.LookRotation(Vector3.down));
+        if (mk3) for (int k = 0; k < 6; k++) Cube(new Vector3(0f, -0.2f, 0f) + Quaternion.Euler(0f, k * 60f, 0f) * Vector3.forward * 0.3f, new Vector3(0.05f, 0.05f, 0.05f), lamp);
+    }
+
+    // One leg, hinged at the origin and lying along +Z; when it is down, `Lean` off
+    // straight and stretched, the pad at the end of it is level with the ground.
+    const float Lean = 17f, LegLong = 0.7f, Stretch = 1.35f;
+    static void DrawLeg(BlockDef def, Faction f)
+    {
+        bool mk2 = def.mk >= 2, mk3 = def.mk >= 3;
+        Color accent = FX.Accent(f), exotic = Color.Lerp(accent, new Color(1f, 0.72f, 0.25f), 0.65f);
+        Material dark = FX.Standard(new Color(0.09f, 0.09f, 0.11f), Color.black, 0.8f, 0.6f, FX.TexBrushed, 2f);
+        Material bare = FX.Standard(new Color(0.46f, 0.47f, 0.5f), Color.black, 0.9f, 0.62f, FX.TexBrushed, 2f);
+        Material lamp = FX.Standard(Color.black, (mk3 ? exotic : accent) * 2.2f, 0f, 0.5f);
+        float thick = mk2 ? 0.1f : 0.09f;
+        Vector3 hip = new Vector3(0.07f, 0f, 0f);
+        Pipe(-hip, hip, 0.065f, dark, 8);                                                                  // hinge
+        Cube(new Vector3(0f, 0f, 0.17f), new Vector3(thick + 0.03f, thick + 0.02f, 0.34f), dark);          // sleeve
+        Cube(new Vector3(0f, 0f, 0.44f), new Vector3(thick * 0.7f, thick * 0.7f, 0.42f), bare);            // and what runs out of it
+        Pipe(new Vector3(0f, -0.07f, 0.06f), new Vector3(0f, -0.045f, 0.5f), 0.022f, bare, 6);             // ram
+        if (mk3) Cube(new Vector3(0f, 0.045f, 0.2f), new Vector3(thick + 0.05f, 0.05f, 0.24f), bare);      // shin guard
+        // The pad, tipped so that it comes out level once the leg is stretched.
+        var level = Quaternion.LookRotation(new Vector3(0f, -Mathf.Sin(Lean * Mathf.Deg2Rad), Mathf.Cos(Lean * Mathf.Deg2Rad) * Stretch));
+        Vector3 end = new Vector3(0f, 0f, LegLong - 0.05f), down = level * Vector3.forward;
+        if (!mk2) // a skid, fore and aft
+        {
+            Part(MeshFactory.ChamferMesh(), end, new Vector3(0.78f, 0.13f, 0.05f), dark, level);
+            Part(MeshFactory.CubeMesh(), end + down * 0.028f, new Vector3(0.6f, 0.05f, 0.012f), lamp, level);
+            return;
+        }
+        float r = mk3 ? 0.165f : 0.14f;
+        Cone(end - down * 0.03f, down, r * 0.55f, r, 0.05f, dark, 10);
+        Cone(end + down * 0.018f, down, r, r * 0.94f, 0.018f, bare, 10);
+        Cone(end + down * 0.034f, down, r * 0.7f, r * 0.66f, 0.008f, lamp, 10);
+    }
+
+    // The legs of one block: two on a Mk I, folding past each other, or four chasing
+    // each other round the box. Down unless told otherwise, so a yard shows what it is.
+    public const string LegsName = "Legs";
+    static readonly Dictionary<int, Baked> legs = new Dictionary<int, Baked>();
+    public static Transform Legs(Transform parent, BlockDef def, Faction f)
+    {
+        int key = def.mk * 8 + (int)f;
+        Baked b;
+        if (!legs.TryGetValue(key, out b) || b.meshes.Length == 0 || b.meshes[0] == null) { pieces.Clear(); DrawLeg(def, f); legs[key] = b = Merge("Leg", 0); }
+        var all = new GameObject(LegsName).transform;
+        all.SetParent(parent, false);
+        var each = new Transform[def.mk >= 2 ? 4 : 2];
+        for (int i = 0; i < each.Length; i++)
+        {
+            each[i] = new GameObject("Leg").transform;
+            each[i].SetParent(all, false);
+            for (int k = 0; k < b.meshes.Length; k++) Child(each[i], "Detail", b.meshes[k], b.mats[k]);
+        }
+        PoseLegs(each, def.mk, 1f);
+        return all;
+    }
+
+    // 0 folded inside the block, 1 down.
+    public static void PoseLegs(Transform[] each, int mk, float k)
+    {
+        k = k * k * (3f - 2f * k);
+        for (int i = 0; i < each.Length; i++)
+        {
+            Vector3 at, outward, fold;
+            if (mk >= 2)
+            {
+                Quaternion q = Quaternion.Euler(0f, i * 90f, 0f);
+                at = q * new Vector3(0.36f, -0.3f, 0.36f);
+                outward = q * new Vector3(0.7071f, 0f, 0.7071f);
+                fold = q * new Vector3(-0.24f, -0.06f, -1f); // along the side, passing inside the next hinge
+            }
+            else
+            {
+                float side = i == 0 ? 1f : -1f;
+                at = new Vector3(0.36f * side, -0.27f, 0.13f * side);
+                outward = new Vector3(side, 0f, 0f);
+                fold = new Vector3(-side, -0.17f, 0f);
+            }
+            float lean = Lean * Mathf.Deg2Rad;
+            Quaternion up = Quaternion.LookRotation(fold, mk >= 2 ? outward : Vector3.up),
+                       down = Quaternion.LookRotation(outward * Mathf.Sin(lean) + Vector3.down * Mathf.Cos(lean), outward);
+            each[i].localPosition = at;
+            each[i].localRotation = Quaternion.Slerp(up, down, k);
+            each[i].localScale = new Vector3(1f, 1f, Mathf.Lerp(1f, mk >= 2 ? Stretch : Stretch + 0.1f, k));
+        }
+    }
+
+    // ── Shaped blocks, and blocks made of something ──────────────────────────
+    // There can be a thousand of these on a ship, so: the body, one dark set of
+    // fittings where the shape has room for them, and one lit strip from Mk II up.
+    // A hull block of a material is the material and nothing else.
+    static void DrawShaped(BlockDef def, Faction f, int look)
+    {
+        bool armour = def.type == BlockType.Armor, mk2 = def.mk >= 2;
+        Color accent = FX.Accent(f), glow = def.mk >= 3 ? Color.Lerp(accent, new Color(1f, 0.72f, 0.25f), 0.65f) : accent;
+        Material block = FX.BlockMat(f, def);
+        Part(armour && def.shape == Shape.Cube ? PaddedCube() : ShapeMesh.Of(def.shape, def.turn), Vector3.zero, Vector3.one, block);
+        if (!armour && def.mat > 0) return;
+
+        facing = Matrix4x4.Rotate(Turn.Rotation(def.turn)); // the rest is drawn as if it weren't turned
+        Material lit = mk2 && !FX.SeenThrough(def.mat) ? FX.Standard(Color.black, glow * 1.4f, 0f, 0.5f) : null; // (it would fill glass from side to side)
+        if (armour) Plating(def, lit, FX.Standard(new Color(0.22f, 0.22f, 0.23f), Color.black, 0.85f, 0.45f, FX.TexArmor));
+        else Trim(def.shape, look, lit, FX.Standard(new Color(0.09f, 0.09f, 0.11f), Color.black, 0.8f, 0.6f, FX.TexBrushed, 2f));
+        facing = Matrix4x4.identity;
+    }
+
+    // What a plain alloy shape carries: the same sort of fittings as a hull block.
+    static void Trim(Shape s, int look, Material lit, Material dark)
+    {
+        switch (s)
+        {
+            case Shape.Slab:      Face(new Vector3(0f, 0f, 0f), Vector3.up, look, lit, dark); break;
+            case Shape.Panel:     Face(new Vector3(0f, -0.25f, 0f), Vector3.up, look, lit, dark); break;
+            case Shape.Wedge:     Face(Vector3.zero, new Vector3(0f, 1f, 1f), look, lit, dark); break;
+            case Shape.SlopeLow:  Face(new Vector3(0f, -0.25f, 0f), new Vector3(0f, 2f, 1f), look, lit, dark); break;
+            case Shape.SlopeHigh: Face(new Vector3(0f, 0.25f, 0f), new Vector3(0f, 2f, 1f), look, lit, dark); break;
+            case Shape.Blade:
+                Face(new Vector3(0f, 0.25f, 0f), new Vector3(0f, 2f, 1f), look, lit, dark);
+                Face(new Vector3(0f, -0.25f, 0f), new Vector3(0f, -2f, 1f), look + 1, lit, dark);
+                break;
+            case Shape.Round:     Face(new Vector3(0f, 0.207f, 0.207f), new Vector3(0f, 1f, 1f), look, lit, dark); break;
+            case Shape.Cylinder:
+                Band(new Vector3(0f, 0f, -0.47f), Vector3.forward, 0.512f, 0.07f, dark);
+                Band(new Vector3(0f, 0f, 0.4f), Vector3.forward, 0.512f, 0.07f, dark);
+                if (lit != null) Band(new Vector3(0f, 0f, -0.36f), Vector3.forward, 0.506f, 0.03f, lit);
+                break;
+            case Shape.Cone:
+            case Shape.Dome:
+                Band(new Vector3(0f, -0.494f, 0f), Vector3.up, 0.512f, 0.07f, dark);
+                if (lit != null) Band(new Vector3(0f, -0.43f, 0f), Vector3.up, 0.5f, 0.025f, lit);
+                break;
+            case Shape.Nose:
+                Band(new Vector3(0f, 0f, -0.494f), Vector3.forward, 0.512f, 0.07f, dark);
+                if (lit != null) Band(new Vector3(0f, 0f, -0.43f), Vector3.forward, 0.506f, 0.03f, lit);
+                break;
+            case Shape.Pole:
+                Band(new Vector3(0f, -0.494f, 0f), Vector3.up, 0.24f, 0.07f, dark, 12);
+                Band(new Vector3(0f, 0.424f, 0f), Vector3.up, 0.24f, 0.07f, dark, 12);
+                if (lit != null) Band(new Vector3(0f, -0.02f, 0f), Vector3.up, 0.21f, 0.04f, lit, 12);
+                break;
+            case Shape.Fin:
+                Cube(new Vector3(0f, -0.464f, 0f), new Vector3(0.28f, 0.06f, 0.98f), dark);
+                if (lit != null) Cube(new Vector3(0f, 0.02f, -0.495f), new Vector3(0.035f, 0.9f, 0.02f), lit);
+                break;
+            default: // corners, points and arches are read by their edges: only the light
+                if (lit != null && s == Shape.Arch) { Cube(new Vector3(0f, 0.3f, 0.5f), new Vector3(0.5f, 0.035f, 0.02f), lit); Cube(new Vector3(0f, 0.3f, -0.5f), new Vector3(0.5f, 0.035f, 0.02f), lit); }
+                break;
+        }
+    }
+
+    // One fitting on a face, dealt by where the block sits, and the lit strip across its foot.
+    static void Face(Vector3 at, Vector3 n, int look, Material lit, Material dark)
+    {
+        n = n.normalized;
+        Quaternion q = Quaternion.LookRotation(Vector3.Cross(Vector3.right, n), n); // its z runs down the slope
+        Vector3 down = q * Vector3.forward, x = Vector3.right;
+        switch (look % 4)
+        {
+            case 0: // hatch
+                Part(MeshFactory.CubeMesh(), at + x * 0.16f - down * 0.08f, new Vector3(0.36f, 0.05f, 0.4f), dark, q);
+                break;
+            case 1: // vent
+                for (int k = 0; k < 3; k++) Part(MeshFactory.CubeMesh(), at - x * 0.14f - down * (0.18f - k * 0.1f), new Vector3(0.5f, 0.045f, 0.045f), dark, q);
+                break;
+            case 2: // conduit across it, clamped
+                Pipe(at - x * 0.49f - down * 0.2f + n * 0.01f, at + x * 0.49f - down * 0.2f + n * 0.01f, 0.035f, dark, 6);
+                Part(MeshFactory.CubeMesh(), at - x * 0.22f - down * 0.2f, new Vector3(0.07f, 0.1f, 0.12f), dark, q);
+                Part(MeshFactory.CubeMesh(), at + x * 0.22f - down * 0.2f, new Vector3(0.07f, 0.1f, 0.12f), dark, q);
+                break;
+            default: // two lifting eyes
+                Part(MeshFactory.CubeMesh(), at - x * 0.3f - down * 0.1f, new Vector3(0.1f, 0.06f, 0.16f), dark, q);
+                Part(MeshFactory.CubeMesh(), at + x * 0.3f - down * 0.1f, new Vector3(0.1f, 0.06f, 0.16f), dark, q);
+                break;
+        }
+        if (lit != null) Part(MeshFactory.CubeMesh(), at + down * 0.26f, new Vector3(0.98f, 0.03f, 0.04f), lit, q);
+    }
+
+    static void Band(Vector3 at, Vector3 way, float r, float wide, Material mat, int segs = 20) => Cone(at, way, r, r, wide, mat, segs);
+
+    // What says armour whatever it is made of: heavy dark straps right round the
+    // shape, or a skirt round its foot, bolted on.
+    static void Plating(BlockDef def, Material lit, Material plate)
+    {
+        Shape s = def.shape;
+        switch (s)
+        {
+            case Shape.Cube:
+                for (int i = 0; i < 8; i++)
+                {
+                    var c = new Vector3((i & 1) * 2 - 1, (i >> 1 & 1) * 2 - 1, (i >> 2) * 2 - 1);
+                    Cube(c * 0.42f, Vector3.one * 0.25f, plate);                                      // corner castings
+                    Cube(new Vector3(c.x * 0.555f, c.y * 0.42f, c.z * 0.42f), Vector3.one * 0.07f, plate); // and their bolts
+                    Cube(new Vector3(c.x * 0.42f, c.y * 0.42f, c.z * 0.555f), Vector3.one * 0.07f, plate);
+                }
+                if (!FX.SeenThrough(def.mat)) Cube(Vector3.zero, new Vector3(1.06f, 0.1f, 1.06f), lit ?? FX.Standard(new Color(0.3f, 0.26f, 0.12f), Color.black, 0.6f, 0.45f, FX.TexHazard, 2f));
+                return;
+            case Shape.Slab: case Shape.Panel: case Shape.Wedge: case Shape.SlopeLow: case Shape.SlopeHigh:
+            case Shape.Blade: case Shape.Round: case Shape.Cove: case Shape.Cylinder: case Shape.Arch:
+            {
+                bool lengthways = s == Shape.Cylinder || s == Shape.Arch;
+                Vector3 along = lengthways ? Vector3.forward : Vector3.right;
+                Strap(s, along, -0.33f, 0.16f, 0.1f, plate);
+                Strap(s, along, 0.33f, 0.16f, 0.1f, plate);
+                if (lit != null) { Strap(s, along, -0.225f, 0.03f, 0.06f, lit); Strap(s, along, 0.225f, 0.03f, 0.06f, lit); }
+                break;
+            }
+            case Shape.Cone: case Shape.Dome:
+                Band(new Vector3(0f, -0.52f, 0f), Vector3.up, 0.54f, 0.14f, plate);
+                if (lit != null) Band(new Vector3(0f, -0.38f, 0f), Vector3.up, s == Shape.Dome ? 0.51f : 0.46f, 0.03f, lit);
+                break;
+            case Shape.Nose:
+                Band(new Vector3(0f, 0f, -0.52f), Vector3.forward, 0.54f, 0.14f, plate);
+                Band(new Vector3(0f, 0f, -0.12f), Vector3.forward, 0.485f, 0.1f, plate);
+                if (lit != null) Band(new Vector3(0f, 0f, -0.38f), Vector3.forward, 0.52f, 0.03f, lit);
+                break;
+            case Shape.Pole:
+                Band(new Vector3(0f, -0.51f, 0f), Vector3.up, 0.29f, 0.14f, plate, 12);
+                Band(new Vector3(0f, 0.37f, 0f), Vector3.up, 0.29f, 0.14f, plate, 12);
+                if (lit != null) Band(new Vector3(0f, -0.02f, 0f), Vector3.up, 0.22f, 0.05f, lit, 12);
+                break;
+            case Shape.Fin:
+                Cube(new Vector3(0f, -0.45f, 0f), new Vector3(0.32f, 0.12f, 1.02f), plate);
+                if (lit != null) Cube(new Vector3(0f, 0.02f, -0.495f), new Vector3(0.035f, 0.9f, 0.02f), lit);
+                break;
+            case Shape.Corner: case Shape.InnerCorner: case Shape.Spike:
+                Cube(new Vector3(0f, -0.45f, 0f), new Vector3(1.04f, 0.13f, 1.04f), plate);
+                if (lit != null) Cube(new Vector3(0f, -0.38f, 0f), new Vector3(0.96f, 0.03f, 0.96f), lit);
+                break;
+            default: // the tip and the round corner: bolted at the foot
+                foreach (var p in new[] { new Vector3(0.28f, -0.44f, -0.44f), new Vector3(-0.44f, -0.44f, 0.28f), new Vector3(-0.44f, 0.28f, -0.44f) })
+                    Cube(p, Vector3.one * 0.16f, plate);
+                break;
+        }
+    }
+
+    // A slice of the shape itself, a little bigger all round.
+    static void Strap(Shape s, Vector3 along, float at, float wide, float proud, Material mat)
+    {
+        var mesh = ShapeMesh.Of(s);
+        Vector3 mid = mesh.bounds.center, size = mesh.bounds.size, k = Vector3.zero;
+        if (s != Shape.Slab && s != Shape.Panel && s != Shape.Cylinder && s != Shape.Arch) mid -= new Vector3(0f, s == Shape.Blade ? 0f : size.y, size.z) * 0.1f; // sloped ones weigh low and aft
+        for (int i = 0; i < 3; i++) k[i] = along[i] > 0.5f ? wide : 1f + proud / size[i];
+        Part(mesh, along * at + mid - Vector3.Scale(mid, k), k, mat);
+    }
+
+    // A block with a thick pad on each side, all of one stuff.
+    static Mesh padded;
+    static Mesh PaddedCube()
+    {
+        if (padded != null) return padded;
+        var cube = ShapeMesh.Of(Shape.Cube);
+        var all = new List<CombineInstance> { new CombineInstance { mesh = cube, transform = Matrix4x4.identity } };
+        foreach (var o in Faces)
+            all.Add(new CombineInstance { mesh = cube, transform = Matrix4x4.TRS(o * 0.5f, Quaternion.identity, Abs(o) * 0.1f + (Vector3.one - Abs(o)) * 0.72f) });
+        padded = new Mesh { name = "Padded" };
+        padded.CombineMeshes(all.ToArray(), true, true);
+        return padded;
     }
 
     // ── Baking: a block is drawn once into a list, merged, and kept ─────────
@@ -501,26 +922,47 @@ public static class BlockVisuals
         public Mesh[] meshes; public Material[] mats;
     }
 
-    const int Looks = 4; // how many ways hull and armour are fitted out
+    public const int Looks = 4; // how many ways hull and armour are fitted out
     static readonly List<Piece> pieces = new List<Piece>();
+    static Matrix4x4 facing = Matrix4x4.identity; // how a shaped block's fittings are turned
     static readonly Dictionary<int, Baked> baked = new Dictionary<int, Baked>();
     static readonly Vector3[] Faces = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
 
+    public static int LookOf(BlockDef def, Vector3Int cell) => def.type == BlockType.Hull || def.type == BlockType.Armor
+        ? (cell.x * 7 + cell.y * 13 + cell.z * 5 & 0xffff) % Looks : 0;
+
+    // The part of a turret that turns, as a child of its block.
+    public const string HeadName = "Head";
+    static readonly Dictionary<int, Baked> heads = new Dictionary<int, Baked>();
+    public static Transform Head(Transform parent, BlockDef def, Faction f)
+    {
+        int key = def.mk * 8 + (int)f;
+        Baked b;
+        if (!heads.TryGetValue(key, out b) || b.body == null) { pieces.Clear(); DrawHead(def, f); heads[key] = b = Merge("Turret"); }
+        var head = new GameObject(HeadName).transform;
+        head.SetParent(parent, false);
+        head.localPosition = Vector3.up * 0.33f;
+        Child(head, "Guns", b.body, b.skin).transform.localScale = b.size;
+        for (int i = 0; i < b.meshes.Length; i++) Child(head, "Detail", b.meshes[i], b.mats[i]);
+        return head;
+    }
+
     // Returns the body's renderer: Ship drives its glow (core pulse, armour
     // mode) through a property block, so the body always stands alone. The
-    // parent must already be at its grid cell, which picks the look.
-    public static Renderer Attach(Transform parent, BlockDef def, Faction f)
+    // grid cell picks the look.
+    public static Renderer Attach(Transform parent, BlockDef def, Faction f, Vector3Int cell)
     {
-        Vector3 cell = parent.localPosition;
-        int look = def.type == BlockType.Hull || def.type == BlockType.Armor
-            ? (Mathf.RoundToInt(cell.x) * 7 + Mathf.RoundToInt(cell.y) * 13 + Mathf.RoundToInt(cell.z) * 5 & 0xffff) % Looks : 0;
-        int key = (((int)def.type * 8 + def.mk) * 8 + (int)f) * Looks + look;
+        int look = LookOf(def, cell);
+        int key = ((((int)def.type * 8 + def.mk) * 8 + (int)f) * Looks + look) * Mats.Count * Shapes.Count + def.mat * Shapes.Count + (int)def.shape;
+        key = key * Turn.Count + (Shapes.Fits(def.type) ? def.turn : 0);
         Baked b;
         if (!baked.TryGetValue(key, out b) || b.body == null) baked[key] = b = Bake(def, f, look);
 
         var body = Child(parent, "Body", b.body, b.skin);
         body.transform.localScale = b.size;
         for (int i = 0; i < b.meshes.Length; i++) Child(parent, "Detail", b.meshes[i], b.mats[i]);
+        if (def.type == BlockType.Turret) Head(parent, def, f);
+        if (def.type == BlockType.Landing) Legs(parent, def, f);
         return body;
     }
 
@@ -528,16 +970,22 @@ public static class BlockVisuals
     {
         pieces.Clear();
         Draw(def, f, look);
+        return Merge(def.type.ToString());
+    }
+
+    // From `first` on: the pieces before it aren't part of the merge.
+    static Baked Merge(string what, int first = 1)
+    {
         var mats = new List<Material>();
         var meshes = new List<Mesh>();
-        for (int i = 1; i < pieces.Count; i++)
+        for (int i = first; i < pieces.Count; i++)
         {
             Material mat = pieces[i].mat;
             if (mats.Contains(mat)) continue;
             var same = new List<CombineInstance>();
             for (int k = i; k < pieces.Count; k++)
                 if (pieces[k].mat == mat) same.Add(new CombineInstance { mesh = pieces[k].mesh, transform = pieces[k].at });
-            var m = new Mesh { name = def.type + "Detail" };
+            var m = new Mesh { name = what + "Detail" };
             m.CombineMeshes(same.ToArray(), true, true);
             mats.Add(mat);
             meshes.Add(m);
@@ -552,13 +1000,14 @@ public static class BlockVisuals
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
         var r = go.AddComponent<MeshRenderer>();
         r.sharedMaterial = mat;
+        if (mat.renderQueue >= 3000) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // glass
         return r;
     }
 
     static void Part(Mesh mesh, Vector3 pos, Vector3 scale, Material mat, Quaternion rot = default(Quaternion))
     {
         if (rot.w == 0f && rot.x == 0f && rot.y == 0f && rot.z == 0f) rot = Quaternion.identity;
-        pieces.Add(new Piece { mesh = mesh, at = Matrix4x4.TRS(pos, rot, scale), mat = mat });
+        pieces.Add(new Piece { mesh = mesh, at = facing * Matrix4x4.TRS(pos, rot, scale), mat = mat });
     }
 
     static void Cube(Vector3 pos, Vector3 scale, Material mat) => Part(MeshFactory.CubeMesh(), pos, scale, mat);
@@ -594,6 +1043,51 @@ public static class BlockVisuals
     }
 
     // A unit spoke in the XY plane: round a barrel, a bell or the hull's sides.
+    // The four tools: one housing, four unmistakable front ends.
+    static void DrawGear(Gear.Kind kind, int mk, Material block, Material dark, Material panel, Material bare)
+    {
+        Material lit = FX.Standard(Color.black, Gear.Tint(kind) * (1.6f + 0.4f * mk), 0f, 0.5f);
+        Chamfer(new Vector3(0f, 0f, -0.08f), new Vector3(0.84f, 0.8f, 0.8f), block);
+        Cube(new Vector3(0f, 0f, -0.485f), new Vector3(0.5f, 0.5f, 0.03f), panel);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Cube(new Vector3(side * 0.43f, 0f, -0.08f), new Vector3(0.05f, 0.4f, 0.56f), dark);
+            for (int k = 0; k < mk; k++) Cube(new Vector3(side * 0.46f, 0f, -0.24f + k * 0.16f), new Vector3(0.025f, 0.26f, 0.05f), lit); // marks, by count
+        }
+        switch (kind)
+        {
+            case Gear.Kind.Laser: // a lens in a finned barrel
+                Cone(new Vector3(0f, 0f, 0.32f), Vector3.forward, 0.27f, 0.2f, 0.5f, dark, 14);
+                for (int k = 0; k < 3; k++) Cone(new Vector3(0f, 0f, 0.4f + k * 0.12f), Vector3.forward, 0.3f - k * 0.02f, 0.3f - k * 0.02f, 0.04f, bare, 14);
+                Cone(new Vector3(0f, 0f, 0.8f), Vector3.forward, 0.24f, 0.24f, 0.07f, panel, 14);
+                Cone(new Vector3(0f, 0f, 0.87f), Vector3.forward, 0.17f, 0.05f, 0.06f, lit, 14);
+                break;
+            case Gear.Kind.Web: // a drum of thread and a wide throat
+                Pipe(new Vector3(-0.38f, 0.42f, -0.1f), new Vector3(0.38f, 0.42f, -0.1f), 0.15f, bare, 12);
+                for (int k = 0; k < 3; k++) Pipe(new Vector3(-0.22f + k * 0.18f, 0.42f, -0.1f), new Vector3(-0.14f + k * 0.18f, 0.42f, -0.1f), 0.172f, lit, 12);
+                Cone(new Vector3(0f, 0f, 0.32f), Vector3.forward, 0.2f, 0.36f, 0.36f, dark, 8);
+                for (int k = 0; k < 8; k++) Cube(Spin(k * 45f) * 0.35f + Vector3.forward * 0.69f, Vector3.one * 0.075f, bare);
+                Cone(new Vector3(0f, 0f, 0.655f), Vector3.forward, 0.24f, 0.02f, 0.03f, lit, 8);
+                break;
+            case Gear.Kind.Tether: // three claws round a hook
+                Pipe(new Vector3(-0.32f, -0.42f, -0.05f), new Vector3(0.32f, -0.42f, -0.05f), 0.13f, bare, 12);
+                Cone(new Vector3(0f, 0f, 0.32f), Vector3.forward, 0.2f, 0.16f, 0.24f, dark, 10);
+                for (int k = 0; k < 3; k++)
+                {
+                    Vector3 o = Spin(90f + k * 120f);
+                    Pipe(o * 0.24f + Vector3.forward * 0.34f, o * 0.36f + Vector3.forward * 0.6f, 0.055f, bare, 6);
+                    Pipe(o * 0.36f + Vector3.forward * 0.6f, o * 0.13f + Vector3.forward * 0.86f, 0.045f, bare, 6);
+                }
+                Cone(new Vector3(0f, 0f, 0.56f), Vector3.forward, 0.1f, 0.02f, 0.26f, lit, 8);
+                break;
+            default: // a ring coil round a bright ball
+                for (int k = 0; k < 8; k++) Cube(Spin(k * 45f) * 0.36f + Vector3.forward * 0.4f, new Vector3(0.11f, 0.11f, 0.16f), dark);
+                Part(MeshFactory.CreateBell(0.4f, 0.4f, 0.08f), new Vector3(0f, 0f, 0.42f), Vector3.one, bare, Quaternion.identity);
+                Part(MeshFactory.CreateSphereMesh(), new Vector3(0f, 0f, 0.42f), Vector3.one * 0.4f, lit);
+                break;
+        }
+    }
+
     static Vector3 Spin(float degrees) => Quaternion.Euler(0f, 0f, degrees) * Vector3.right;
 
     static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));

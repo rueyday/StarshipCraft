@@ -11,8 +11,35 @@ public static class Flora
     // A trunk is a spike: its top is inside the leaves, so it needs no cap.
     static void Trunk(KitMesh k, Vector3 at, float r, float tall, Color col) => k.Cyl(at - Vector3.up * 0.4f, r, 0.04f, tall, 5, col);
 
+    // What the last thing drawn is good for (Loot): set by every Plant.
+    public static Loot.Crop Drew { get; private set; }
+
+    static Loot.Crop CropOf(Growth g)
+    {
+        switch (g)
+        {
+            case Growth.Forest: case Growth.Pines: case Growth.Grass: return Loot.Crop.Tree;
+            case Growth.Reeds: return Loot.Crop.Reed;
+            case Growth.Heath: return Loot.Crop.Heath;
+            case Growth.Cactus: return Loot.Crop.Bush;
+            case Growth.IceBlades: case Growth.Seracs: return Loot.Crop.Ice;
+            case Growth.Vents: return Loot.Crop.Vent;
+            case Growth.Salt: return Loot.Crop.Salt;
+            case Growth.Scrap: return Loot.Crop.Scrap;
+            case Growth.Cinders: case Growth.LavaVents: return Loot.Crop.Cone;
+            case Growth.Charred: return Loot.Crop.Charred;
+            case Growth.Petrified: case Growth.Glass: return Loot.Crop.Petrified;
+            case Growth.Sulphur: return Loot.Crop.Sulphur;
+            case Growth.Chimes: case Growth.Crystals: return Loot.Crop.Crystal;
+            case Growth.Glowcaps: return Loot.Crop.Cap;
+            case Growth.Lamps: return Loot.Crop.Lamp;
+            default: return Loot.Crop.Rock;
+        }
+    }
+
     public static float Plant(KitMesh k, Biome land, Vector3 at, System.Random rng)
     {
+        Drew = CropOf(land.growth);
         float roll = (float)rng.NextDouble(), small = Mathf.Pow((float)rng.NextDouble(), 3f), size = 1.5f + 6f * small;
         float yaw = R(rng, 0f, 360f);
         var lean = new Vector3(R(rng, -0.5f, 0.5f), 0f, R(rng, -0.5f, 0.5f)) * size;
@@ -43,6 +70,7 @@ public static class Flora
             case Growth.Grass:
                 if (roll < 0.3f) // hedgerow scrub
                 {
+                    Drew = Loot.Crop.Bush;
                     k.Rock(at, R(rng, 1.2f, 3f), rng, Color.Lerp(C(0.14f, 0.27f, 0.11f), C(0.3f, 0.4f, 0.15f), R(rng, 0f, 1f)));
                     return 0f;
                 }
@@ -67,6 +95,7 @@ public static class Flora
                 }
                 if (roll < 0.88f) // a mangrove, standing on its own roots
                 {
+                    Drew = Loot.Crop.Tree;
                     float tall = R(rng, 7f, 12f);
                     for (int i = 0; i < 4; i++)
                         k.Tube(at + KitMesh.Turn(yaw + i * 90f, Vector3.forward * tall * 0.24f) - Vector3.up, at + Vector3.up * tall * 0.36f, 0.22f, 0.3f, C(0.24f, 0.2f, 0.16f), 5);
@@ -81,7 +110,7 @@ public static class Flora
                     k.Rock(at, R(rng, 0.8f, 2.2f), rng, Color.Lerp(C(0.42f, 0.2f, 0.38f), C(0.5f, 0.34f, 0.3f), R(rng, 0f, 1f)));
                     return 0f;
                 }
-                if (roll < 0.72f) { k.Box(at - Vector3.up * 0.5f, new Vector3(size * 0.5f, 3f + size, size * 0.3f), yaw, stone, 0.7f, lean * 0.3f); return size * 0.2f; }
+                if (roll < 0.72f) { Drew = Loot.Crop.Rock; k.Box(at - Vector3.up * 0.5f, new Vector3(size * 0.5f, 3f + size, size * 0.3f), yaw, stone, 0.7f, lean * 0.3f); return size * 0.2f; }
                 break;
             case Growth.IceBlades:
                 if (roll < 0.45f) { Blade(k, at, size, yaw, lean, C(0.6f, 0.82f, 0.97f), 0.12f); return size * 0.18f; }
@@ -240,6 +269,7 @@ public static class Flora
             case Growth.Scrub:
                 break;
         }
+        Drew = Loot.Crop.Rock;
         k.Rock(at, size, rng, stone);
         return size > 2.2f ? size * 0.7f : 0f;
     }

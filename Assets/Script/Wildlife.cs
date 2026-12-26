@@ -158,7 +158,7 @@ public class Wildlife : MonoBehaviour
 
         for (int i = 0; i < 4; i++)
         {
-            Vector3 hip = joint[Upper + i], knee = joint[Lower + i], foot = knee + Vector3.down * Shin;
+            Vector3 knee = joint[Lower + i], foot = knee + Vector3.down * Shin;
             bool fore = i < 2;
             k.Bone = Upper + i;
             k.Loft(knee, Quaternion.identity, new[] { Vector3.down * 0.04f, Vector3.up * Thigh * 0.35f, Vector3.up * Thigh * 0.85f, Vector3.up * (Thigh + g * 0.3f), Vector3.up * (Thigh + g * 0.5f) },
@@ -433,9 +433,8 @@ public class Wildlife : MonoBehaviour
         }
     }
 
-    // For checks: how many are about, and the furthest any hoof is from the ground.
+    // For checks: how many are about.
     public int Out { get { int n = 0; foreach (var b in beasts) if (b.t.gameObject.activeSelf) n++; return n; } }
-    public Vector3 HerdAt(int h) => herdAt[h];
 
     void OnDestroy()
     {

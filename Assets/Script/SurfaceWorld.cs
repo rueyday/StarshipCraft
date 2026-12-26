@@ -35,6 +35,7 @@ public class SurfaceWorld : MonoBehaviour
     WeatherKind kind;
     int seed, chunks, cells;   // chunks and cells per loop
     float chunk, cell, tile;   // metres per chunk, cell and texture repeat
+    float sheetTile;           // and per repeat of the liquid, which the sheet moves by
     float[] h;                 // cells × cells, periodic
     Color32[] tint;            // ground colour on the same grid, worked out when first asked for
     byte[] worn8;              // how trodden it is, 0-255: streets and roads
@@ -45,6 +46,7 @@ public class SurfaceWorld : MonoBehaviour
     public List<Region> Regions { get; private set; }
     public readonly List<Site> Sites = new List<Site>();
     public Railway Rail { get; private set; }
+    public Lodes Lodes { get; internal set; } // outcrops to mine
 
     class Slot { public int x = int.MinValue, z; public GameObject go, props; public MeshFilter ground, dressing; }
     Slot[] slots;
@@ -122,11 +124,13 @@ public class SurfaceWorld : MonoBehaviour
         Fauna = Wildlife.Create(this, kind);
         Verge = Undergrowth.Create(this);
         Finds = Explorer.Create(this, def);
+        Race = Race.Create(this, def);
     }
 
     public Wildlife Fauna { get; private set; } // null on the silenced worlds
     public Undergrowth Verge { get; private set; }
     public Explorer Finds { get; private set; }
+    public Race Race { get; private set; }     // null on a world without a course
 
     public CityLife City { get; private set; }
 
@@ -135,6 +139,7 @@ public class SurfaceWorld : MonoBehaviour
     public Townsfolk Folk { get; private set; } // null on the silenced worlds
     public WeatherKind Kind => kind;
 
+    public static Material Plated => Mat(WorldArt.PlateTex(), Color.white, Color.black, 0.4f); // ship decks (Interior)
     // Untextured, for people and bikes: the vertex colours do the work.
     public static Material Plain => Mat(Texture2D.whiteTexture, Color.white, Color.black, 0.52f);
     // The same for people: cloth and skin (second UV) dull, plate not.
@@ -149,6 +154,9 @@ public class SurfaceWorld : MonoBehaviour
             return worn;
         }
     }
+
+    // Loose rock and crystal (Lodes): the grain of the ground, but it takes a shine.
+    public static Material Outcrop => Mat(WorldArt.RockTex(), Color.white, Color.black, 0.4f);
 
     public Gate Gate { get; private set; }
     Vector2 GateHome => capitalAt + Turn(-capitalAt.normalized, 75f) * 420f;
@@ -172,6 +180,7 @@ public class SurfaceWorld : MonoBehaviour
         chunk = Loop / chunks;
         cell = Loop / cells;
         tile = Loop / Mathf.Round(Loop / 220f); // whole repeats per loop: no texture seam
+        sheetTile = Flows ? Loop / Mathf.Round(Loop / 900f) : tile; // broad, so no pattern shows from the air
         wet = kind == WeatherKind.Cloud || kind == WeatherKind.Snow ||
               kind == WeatherKind.Ember || kind == WeatherKind.Aurora;
         biomes = Biomes.Of(kind, def.ground);
@@ -184,8 +193,11 @@ public class SurfaceWorld : MonoBehaviour
 
         var rng = new System.Random(seed);
         Material ground = Mat(WorldArt.RockTex(), Color.white, Color.black, 0.18f, kind == WeatherKind.Quiet ? 0.35f : 1f);
+        ground.SetFloat("_Wash", kind == WeatherKind.Cloud || kind == WeatherKind.Aurora ? 1f : 0f);
         yield return null;
         WorldArt.PlateTex();
+        yield return null;
+        if (Flows) WorldArt.WaveTex();
         yield return null;
         float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
         capitalAt = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 1050f; // in sight of where you arrive
@@ -201,6 +213,7 @@ public class SurfaceWorld : MonoBehaviour
         foreach (var _ in PlaceVillages(rng)) yield return null;
         foreach (var _ in PlaceLandmarks(rng, ground)) yield return null;
         foreach (var _ in PlaceSites(rng)) yield return null;
+        foreach (var _ in Lodes.Lay(this, kind, capitalAt, new System.Random(seed * 13 + 101))) yield return null;
         river = wild = null;
         Index();
         yield return null;
@@ -283,6 +296,18 @@ public class SurfaceWorld : MonoBehaviour
         m.SetFloat("_Strata", strata);
         mats[key] = m;
         return m;
+    }
+    Material Liquid(Color tint, Color glow, float smooth)
+    {
+        string key = "liquid" + kind;
+        Material m;
+        if (mats.TryGetValue(key, out m) && m != null) return m;
+        m = new Material(Shader.Find("StarshipCraft/Liquid")) { mainTexture = WorldArt.RockTex(), color = tint };
+        m.SetTexture("_Waves", WorldArt.WaveTex());
+        m.SetColor("_Emission", glow);
+        m.SetFloat("_Glossiness", smooth);
+        m.SetFloat("_Lava", kind == WeatherKind.Ember ? 1f : 0f);
+        return mats[key] = m;
     }
     static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
 
@@ -867,6 +892,8 @@ public class SurfaceWorld : MonoBehaviour
         }
     }
 
+    public bool Vacant(Vector2 at, float radius) => Roomy(at, radius, 60f);
+
     bool Roomy(Vector2 at, float radius, float gap)
     {
         if (!Clear(at, radius, 190f)) return false;
@@ -979,15 +1006,18 @@ public class SurfaceWorld : MonoBehaviour
     List<Settlement>[] townsIn;
     List<Landmark>[] marksIn;
     List<Site>[] sitesIn;
+    List<Lodes.Lode>[] lodesIn;
 
     void Index()
     {
         townsIn = new List<Settlement>[chunks * chunks];
         marksIn = new List<Landmark>[chunks * chunks];
         sitesIn = new List<Site>[chunks * chunks];
+        lodesIn = new List<Lodes.Lode>[chunks * chunks];
         foreach (var t in Towns) File(townsIn, t, t.Home, t.Radius);
         foreach (var l in Landmarks) File(marksIn, l, l.Home, l.Radius);
         foreach (var s in Sites) File(sitesIn, s, s.Home, s.Radius);
+        foreach (var l in Lodes.All) File(lodesIn, l, l.home, l.Reach);
     }
 
     void File<T>(List<T>[] into, T what, Vector2 home, float radius)
@@ -1037,6 +1067,15 @@ public class SurfaceWorld : MonoBehaviour
         return null;
     }
 
+    public bool LodeAt(Vector3 world, float margin)
+    {
+        var p = new Vector2(world.x - Center.x, world.z - Center.z);
+        var all = lodesIn != null ? lodesIn[ChunkOf(p)] : null;
+        if (all != null)
+            foreach (var l in all) if (Flat(p - l.home).sqrMagnitude < (l.Reach + margin) * (l.Reach + margin)) return true;
+        return false;
+    }
+
     // For the map screen: the height grid as drawn.
     public int Cells => cells;
     public bool Wet => wet;
@@ -1074,7 +1113,7 @@ public class SurfaceWorld : MonoBehaviour
             var t = TownAt(at, 50f);
             var l = t == null ? LandmarkAt(at, 30f) : null;
             var s = SiteAt(at, 30f);
-            if (t == null && l == null && s == null && !OnRail(at)) break;
+            if (t == null && l == null && s == null && !OnRail(at) && !LodeAt(at, 24f)) break;
             if (d == Vector2.zero)
             {
                 Vector2 here = new Vector2(at.x - Center.x, at.z - Center.z);
@@ -1257,11 +1296,11 @@ public class SurfaceWorld : MonoBehaviour
                 Vector3 world = Center + new Vector3(cx * chunk + x, 0f, cz * chunk + z);
                 float y = HeightAt(world);
                 bool wades = land.growth == Growth.Reeds || land.growth == Growth.Lamps;
-                if (wet && y < (wades ? 0.1f : 1.5f) || TownAt(world, 12f) != null || SiteAt(world, 0f) != null || Trodden(world)) continue;
+                if (wet && y < (wades ? 0.1f : 1.5f) || TownAt(world, 12f) != null || SiteAt(world, 0f) != null || Trodden(world) || LodeAt(world, 1.5f)) continue;
                 int v0 = kit.VertexCount, t0 = kit.IndexCount;
                 float thick = Flora.Plant(kit, land, new Vector3(x, y, z), rng);
                 if (Felled(k, x, z)) { kit.Rewind(v0, t0); continue; }
-                all.Add(new Plant { at = new Vector3(x, y, z), thick = thick, v0 = v0, v1 = kit.VertexCount, t0 = t0, t1 = kit.IndexCount });
+                all.Add(new Plant { at = new Vector3(x, y, z), thick = thick, crop = Flora.Drew, v0 = v0, v1 = kit.VertexCount, t0 = t0, t1 = kit.IndexCount });
                 if (thick > 0.3f) stems.Add(new Vector4(x, y, z, thick));
             }
         }
@@ -1300,12 +1339,14 @@ public class SurfaceWorld : MonoBehaviour
 
     // One disc under the whole view: water, ice, lava, or (dry worlds) the
     // haze-coloured ground beyond the last chunk.
+    bool Flows => kind == WeatherKind.Cloud || kind == WeatherKind.Ember || kind == WeatherKind.Aurora; // ice lies still
     void BuildSheet(PlanetDef def)
     {
         const int rings = 40, segs = 64;
         var v = new Vector3[(rings + 1) * segs];
         var uv = new Vector2[v.Length];
         var nor = new Vector3[v.Length];
+        var tan = new Vector4[v.Length]; // the way the texture runs, for the ripples
         for (int j = 0; j <= rings; j++)
         {
             float r = 9000f * Mathf.Pow(j / (float)rings, 1.5f);
@@ -1314,8 +1355,9 @@ public class SurfaceWorld : MonoBehaviour
                 float a = i / (float)segs * Mathf.PI * 2f;
                 int k = j * segs + i;
                 v[k] = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
-                uv[k] = new Vector2(v[k].x, v[k].z) / tile;
+                uv[k] = new Vector2(v[k].x, v[k].z) / sheetTile;
                 nor[k] = Vector3.up;
+                tan[k] = new Vector4(1f, 0f, 0f, -1f);
             }
         }
         var t = new int[rings * segs * 6];
@@ -1327,7 +1369,7 @@ public class SurfaceWorld : MonoBehaviour
                 t[n++] = a; t[n++] = b; t[n++] = c;
                 t[n++] = b; t[n++] = d; t[n++] = c;
             }
-        sheetMesh = new Mesh { name = "Sheet", vertices = v, normals = nor, uv = uv, triangles = t };
+        sheetMesh = new Mesh { name = "Sheet", vertices = v, normals = nor, tangents = tan, uv = uv, triangles = t };
         sheetMesh.bounds = new Bounds(Vector3.down * 900f, new Vector3(18000f, 2000f, 18000f));
 
         Color tint = def.ground, glow = Color.black;
@@ -1344,14 +1386,14 @@ public class SurfaceWorld : MonoBehaviour
         go.transform.SetParent(transform, false);
         go.AddComponent<MeshFilter>().sharedMesh = sheetMesh;
         var r2 = go.AddComponent<MeshRenderer>();
-        r2.sharedMaterial = Mat(WorldArt.RockTex(), tint, glow, smooth);
+        r2.sharedMaterial = Flows ? Liquid(tint, glow, smooth) : Mat(WorldArt.RockTex(), tint, glow, smooth);
         r2.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         sheet = go.transform;
     }
 
     // ── Shot to pieces ───────────────────────────────────────────────────────
 
-    class Plant { public Vector3 at; public float thick; public int v0, v1, t0, t1; public bool down; }
+    class Plant { public Vector3 at; public float thick; public int v0, v1, t0, t1; public bool down, picked; public Loot.Crop crop; }
     List<Plant>[] plants;       // what stands in each grown chunk
     List<Vector3>[] felled;     // x, z in the chunk and a radius: nothing grows back here
 
@@ -1394,25 +1436,54 @@ public class SurfaceWorld : MonoBehaviour
         else if (kind == 'L' && i < Landmarks.Count) Landmarks[i].Fell(part, way);
     }
 
+    // It was all brought down before we came: what is standing already catches up.
+    public void CatchUp()
+    {
+        foreach (var t in Towns) if (t.Raised) t.Walls.Catch();
+        foreach (var s in Sites) if (s.Raised) s.Walls.Catch();
+        foreach (var l in Landmarks) if (l.Raised) l.Walls.Catch();
+    }
+
     // A shot from the player hit something that isn't a wall.
     public void Blast(Vector3 at, Vector3 way, Grade force)
     {
         int g = Mathf.Clamp((int)force, 0, 3);
         Crew.Blasted(at, way, g);
+        if (Lodes.Struck(at, 1 << g)) return;
         Fell(at, way, Reach[g]);
+        foreach (var r in reaped) Gather.Take(Loot.Of(r.Key, kind), r.Value);
         if (Bowl[g] > 0f && Mathf.Abs(at.y - Center.y - HeightAt(at)) < 6f && Dig(at, Bowl[g]))
         {
+            Unearth(at);
             FX.Dust(at, 8, Bowl[g] * 0.7f, Bowl[g] * 0.7f);
             SFX.Play(SFX.Id.Boom, at, 0.7f, 0.7f);
             Campaign.Did("DIG");
         }
     }
 
+    // What a hole turns up: the world's own rock, and what is under this part of it.
+    void Unearth(Vector3 at)
+    {
+        Vector3 from = at + Vector3.up * 2f;
+        Gather.Take(Loot.Ground(kind), from);
+        if (kind == WeatherKind.Ember && Lava(at)) Gather.Take(Loot.LavaShore, from);
+        if (kind == WeatherKind.Quiet && RegionAt(at).Kind == 3) Gather.Take(Loot.PaleAsh, from);
+    }
+
+    // Low ground with the melt close by.
+    bool Lava(Vector3 at)
+    {
+        if (RegionAt(at).Kind == 1) return true; // the firepools
+        for (int i = 0; i < 8; i++)
+            if (HeightAt(at + Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * 70f) <= 0f) return HeightAt(at) < Loot.ShoreHeight + 8f;
+        return false;
+    }
+
     // Not under anything that would be left hanging in the air.
     public bool Dig(Vector3 at, float r)
     {
         var p = new Vector2(at.x - Center.x, at.z - Center.z);
-        if (TownAt(at, r * 2f) != null || SiteAt(at, 0f) != null || OnRail(at) || LandmarkAt(at, r) != null) return false;
+        if (TownAt(at, r * 2f) != null || SiteAt(at, 0f) != null || OnRail(at) || LandmarkAt(at, r) != null || LodeAt(at, r * Rim)) return false;
         if (holes == null) holes = new List<Hole>[chunks * chunks];
         p.x = Mathf.Repeat(p.x, Loop);
         p.y = Mathf.Repeat(p.y, Loop);
@@ -1590,10 +1661,69 @@ public class SurfaceWorld : MonoBehaviour
     static readonly List<Vector3> bent = new List<Vector3>();
     static readonly List<Color> hue = new List<Color>();
 
+    // What the last Fell brought down that is worth having, and where.
+    readonly List<KeyValuePair<Loot.Crop, Vector3>> reaped = new List<KeyValuePair<Loot.Crop, Vector3>>();
+    const int MostReaped = 6; // a shot through a forest is still one shot
+
+    // What somebody on foot could take from here, and what it is; None for nothing.
+    public Loot.Crop Growing(Vector3 at)
+    {
+        int k; Plant p; Vector3 foot;
+        return Beside(at, out k, out p, out foot) ? p.crop : Loot.Crop.None;
+    }
+
+    bool Beside(Vector3 at, out int chunkOf, out Plant best, out Vector3 foot)
+    {
+        best = null;
+        chunkOf = 0;
+        foot = at;
+        float least = 1e9f;
+        int bx = Mathf.FloorToInt((at.x - Center.x) / chunk), bz = Mathf.FloorToInt((at.z - Center.z) / chunk);
+        for (int z = bz - 1; z <= bz + 1; z++)
+            for (int x = bx - 1; x <= bx + 1; x++)
+            {
+                Vector3 corner = Center + new Vector3(x * chunk, 0f, z * chunk);
+                // Growth hangs over the edge of its square, but not far.
+                if (at.x < corner.x - 70f || at.x > corner.x + chunk + 70f || at.z < corner.z - 70f || at.z > corner.z + chunk + 70f) continue;
+                int k = Wrap(z, chunks) * chunks + Wrap(x, chunks);
+                if (plants[k] == null || propMesh[k] == null) continue;
+                foreach (var p in plants[k])
+                {
+                    if (p.down || p.picked) continue;
+                    float dx = corner.x + p.at.x - at.x, dz = corner.z + p.at.z - at.z, d = Mathf.Sqrt(dx * dx + dz * dz) - p.thick;
+                    if (d > 2.4f || d >= least || Mathf.Abs(corner.y + p.at.y - at.y) > 3f) continue;
+                    least = d;
+                    best = p;
+                    chunkOf = k;
+                    foot = corner + p.at;
+                }
+            }
+        return best != null;
+    }
+
+    // Taken by hand: a tree only gives up a branch or two, anything small comes away.
+    public bool Pick(Vector3 at)
+    {
+        int k; Plant p; Vector3 foot;
+        if (!Beside(at, out k, out p, out foot)) return false;
+        p.picked = true;
+        Gather.Take(Loot.Of(p.crop, kind), foot + Vector3.up * 1.2f, true);
+        if (p.thick > 0.9f || p.crop == Loot.Crop.Tree) return true;
+        p.down = true;
+        if (felled[k] == null) felled[k] = new List<Vector3>();
+        felled[k].Add(new Vector3(p.at.x, p.at.z, 0.05f));
+        propMesh[k].GetVertices(bent);
+        for (int i = p.v0; i < p.v1; i++) bent[i] = p.at;
+        propMesh[k].SetVertices(bent);
+        if (stem[k] != null) stem[k].RemoveAll(s => s.x == p.at.x && s.z == p.at.z);
+        return true;
+    }
+
     // Trees within `reach` of where the shot landed, or that it went through on the way.
     public int Fell(Vector3 at, Vector3 way, float reach)
     {
         int many = 0;
+        reaped.Clear();
         Vector3 from = at - way * 80f;
         int x0 = Mathf.FloorToInt((Mathf.Min(at.x, from.x) - reach - 70f - Center.x) / chunk), x1 = Mathf.FloorToInt((Mathf.Max(at.x, from.x) + reach + 70f - Center.x) / chunk);
         int z0 = Mathf.FloorToInt((Mathf.Min(at.z, from.z) - reach - 70f - Center.z) / chunk), z1 = Mathf.FloorToInt((Mathf.Max(at.z, from.z) + reach + 70f - Center.z) / chunk);
@@ -1627,6 +1757,7 @@ public class SurfaceWorld : MonoBehaviour
                         read = true;
                     }
                     p.down = true;
+                    if (!p.picked && reaped.Count < MostReaped) reaped.Add(new KeyValuePair<Loot.Crop, Vector3>(p.crop, foot + Vector3.up * 1.5f));
                     if (felled[k] == null) felled[k] = new List<Vector3>();
                     felled[k].Add(new Vector3(p.at.x, p.at.z, 0.05f));
                     float tall = 0f, wide = 1f;
@@ -1705,8 +1836,8 @@ public class SurfaceWorld : MonoBehaviour
         }
 
         // Whole texture repeats at a time, so the water doesn't slide with you.
-        sheet.localPosition = new Vector3(Mathf.Round((eye.x - Center.x) / tile) * tile, wet ? 0f : -4f,
-                                          Mathf.Round((eye.z - Center.z) / tile) * tile);
+        sheet.localPosition = new Vector3(Mathf.Round((eye.x - Center.x) / sheetTile) * sheetTile, wet ? 0f : -4f,
+                                          Mathf.Round((eye.z - Center.z) / sheetTile) * sheetTile);
 
         foreach (var t in Towns) Settle(t.transform, t.Home, t.Ground, body);
         foreach (var l in Landmarks) Settle(l.transform, l.Home, l.Ground, body);
@@ -1800,6 +1931,14 @@ public class SurfaceWorld : MonoBehaviour
         if (ship.Body != null) ship.Body.position = ship.transform.position;
     }
 
+    // How far the World shader's horizon draws something down, that far from the eye.
+    // For what isn't drawn with it but has to stay on what is.
+    public static Vector3 Dip(Vector3 away)
+    {
+        float bend = Mathf.Max(0f, new Vector2(away.x, away.z).magnitude - 800f);
+        return Vector3.down * (bend * bend * 0.000025f);
+    }
+
     static ParticleSystem.Particle[] motes = new ParticleSystem.Particle[1024];
 
     // One lap, all at once: ships, bolts, pods, camera, even the snow in the air.
@@ -1810,7 +1949,9 @@ public class SurfaceWorld : MonoBehaviour
         foreach (var b in Bullet.Live) if (b != null) b.Shift(shift);
         foreach (var m in Missile.Live) if (m != null) m.Shift(shift);
         Flare.ShiftAll(shift);
+        Net.ShiftAll(shift);
         foreach (var s in Salvage.Live) if (s != null) s.transform.position += shift;
+        Gather.ShiftAll(shift);
         if (Camera.main != null) Camera.main.transform.position += shift;
         foreach (var ps in FindObjectsOfType<ParticleSystem>())
         {

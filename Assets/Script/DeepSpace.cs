@@ -1,8 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// What there is to see between the worlds: the sky itself (a baked river of
-// stars and gas, one draw) and the one great thing in each asteroid field.
+// The one great thing in each asteroid field. (The sky is NightSky.cs.)
 //
 // Gameplay contract: the story meets people at the middle of a field, scans
 // the wreck from there and leads escorts home to the carrier, so everything
@@ -165,7 +164,7 @@ public static class DeepSpace
 
     static readonly Vector3 Grave = new Vector3(-30f, -205f, 0f);
 
-    struct Rib { public float z, w, h; public Rib(float z, float w, float h) { this.z = z; this.w = w; this.h = h; } }
+    public struct Rib { public float z, w, h; public Rib(float z, float w, float h) { this.z = z; this.w = w; this.h = h; } }
 
     // Six corners round a hull section, from the port deck edge clockwise.
     static Vector3 Corner(Rib r, int i)
@@ -181,11 +180,23 @@ public static class DeepSpace
         }
     }
 
-    class Hulk
+    // The hull kit: wrecks here, live warships in Warship.cs (whole: nothing missing).
+    public class Hulk
     {
+        public bool whole;
         public Carrier.Skin plate, dark, bone, burnt, ember;
         public GameObject at;
         public System.Random rng;
+
+        public Hulk(Transform root, string name, Vector3 pos, Quaternion q, int seed, Color paint, Color trim, Color lit)
+            : this(root, name, pos, q, seed)
+        {
+            var tex = WorldArt.PlateTex();
+            whole = true;
+            plate = new Carrier.Skin("Plate", WorldArt.Surface(tex, paint, Color.black, 0.6f, 0.45f), 18f);
+            burnt = new Carrier.Skin("Trim", WorldArt.Surface(tex, trim, Color.black, 0.6f, 0.45f), 12f);
+            ember = new Carrier.Skin("Lit", FX.Standard(Color.black, lit, 0f, 0.4f), 4f);
+        }
 
         public Hulk(Transform root, string name, Vector3 pos, Quaternion q, int seed)
         {
@@ -216,8 +227,8 @@ public static class DeepSpace
                 {
                     Vector3 p = Corner(a, i), q = Corner(a, i + 1), r = Corner(b, i + 1), s = Corner(b, i);
                     bone.Beam(p, s, 1.6f, 1.6f);                        // longerons run on across the holes
-                    if (rng.NextDouble() < (end ? 0.6 : 0.1)) continue; // the plate is gone
-                    Carrier.Skin c = rng.NextDouble() < (end ? 0.7 : 0.14) ? burnt : i == 3 ? dark : plate;
+                    if (!whole && rng.NextDouble() < (end ? 0.6 : 0.1)) continue; // the plate is gone
+                    Carrier.Skin c = rng.NextDouble() < (end && !whole ? 0.7 : 0.14) ? burnt : i == 3 ? dark : plate;
                     c.Quad(p, q, r, s, mid);
                     Vector3 away = (p + q + r + s) * 0.25f - mid;
                     dark.Quad(p - away * 0.03f, q - away * 0.03f, r - away * 0.03f, s - away * 0.03f, mid + away * 3f); // its inside
@@ -246,9 +257,12 @@ public static class DeepSpace
         // Bent longerons, cut pipes, sheets hanging by an edge, and her spine.
         void Tear(Rib r, float dir)
         {
+            // A whole ship keeps her torn ends out of sight inside the next section.
+            float inn = whole ? 0.72f : 1f;
             for (int i = 0; i < 18; i++)
             {
                 Vector3 p = Vector3.Lerp(Corner(r, i / 3), Corner(r, i / 3 + 1), i % 3 / 3f);
+                p.x *= inn; p.y *= inn;
                 Vector3 one = p + new Vector3(p.x * Next(rng, -0.05f, 0.1f), p.y * Next(rng, -0.05f, 0.12f), dir * Next(rng, 5f, 13f));
                 bone.Beam(p, one, 1.2f, 1.2f);
                 bone.Beam(one, one + new Vector3(Next(rng, -5f, 5f), Next(rng, -5f, 5f), dir * Next(rng, 3f, 12f)), 0.9f, 0.9f);
@@ -277,7 +291,7 @@ public static class DeepSpace
                     if (roll < 0.36) (roll < 0.25 ? plate : burnt).Box(at, new Vector3(t * 0.86f, Next(rng, 0.6f, 1.5f), l * Next(rng, 0.6f, 0.92f)), q, 0.95f);
                     else if (roll < 0.46) { dark.Box(at, new Vector3(t * 0.7f, 0.8f, l * 0.6f), q); for (int k = -2; k <= 2; k++) bone.Box(at + q * new Vector3(0f, 0.5f, k * l * 0.11f), new Vector3(t * 0.6f, 0.4f, 0.5f), q); }
                     else if (roll < 0.54) bone.Tube(at + q * new Vector3(t * 0.2f, 0.7f, -l * 0.5f), at + q * new Vector3(t * 0.2f, 0.7f, l * 0.5f), 0.6f, 0.6f, 6);
-                    else if (roll < 0.6) // where she was hit
+                    else if (roll < 0.6 && !whole) // where she was hit
                         for (int k = 0; k < 5; k++)
                             burnt.Box(at + q * new Vector3(Next(rng, -0.3f, 0.3f) * t, 0.3f, Next(rng, -0.3f, 0.3f) * l), new Vector3(3.4f, 1.2f, 2.4f), q * Quaternion.Euler(Next(rng, -35f, 35f), Next(rng, 0f, 180f), Next(rng, -35f, 35f)));
                     if (ports) for (int k = 0; k < 5; k++) dark.Box(at + q * new Vector3(t * 0.44f, 0.1f, (k - 2f) * l * 0.19f), new Vector3(0.7f, 0.5f, 1.1f), q);
@@ -388,123 +402,5 @@ public static class DeepSpace
             else (i % 4 == 2 ? h.burnt : h.plate).Box(p, new Vector3(size, 0.5f, size * Next(h.rng, 0.6f, 1.6f)), q);
         }
         h.Finish();
-    }
-
-    // ── The sky ──────────────────────────────────────────────────────────────
-
-    // The Reach seen edge-on: a tilted river of stars with dark lanes, a bright
-    // heart, and three clouds of its own. Baked once; the dome is one draw,
-    // outside every planet and carried with the camera by StarfieldRoot.
-    public static void Sky(Transform parent)
-    {
-        var dome = Child("River", parent, Vector3.zero, River);
-        dome.transform.localScale = Vector3.one * 45000f;
-        Show(dome, MeshFactory.CreateSphereMesh(), WorldArt.Glow(SkyTex(), Color.white, 3000));
-        dome.GetComponent<MeshRenderer>().sortingOrder = -22; // behind the stars, which are behind the weather
-
-        // The river's own stars: too many for particles, so three still meshes.
-        var rng = new System.Random(1977);
-        Color[] tint = { new Color(0.7f, 0.82f, 1f), new Color(1f, 0.97f, 0.9f), new Color(1f, 0.76f, 0.52f) };
-        for (int c = 0; c < 3; c++)
-        {
-            const int n = 900;
-            var v = new Vector3[n * 4]; var uv = new Vector2[n * 4]; var t = new int[n * 6];
-            for (int i = 0; i < n; i++)
-            {
-                float lon = Next(rng, 0f, Mathf.PI * 2f), lat = (Next(rng, -1f, 1f) + Next(rng, -1f, 1f) + Next(rng, -1f, 1f)) * 0.13f;
-                Vector3 d = new Vector3(Mathf.Cos(lon) * Mathf.Cos(lat), Mathf.Sin(lat), Mathf.Sin(lon) * Mathf.Cos(lat));
-                Vector3 x = Vector3.Cross(d, Vector3.up).normalized, y = Vector3.Cross(x, d);
-                float s = Mathf.Lerp(75f, 260f, Mathf.Pow((float)rng.NextDouble(), 5f));
-                for (int k = 0; k < 4; k++)
-                {
-                    float a = k == 0 || k == 3 ? -1f : 1f, b = k < 2 ? -1f : 1f;
-                    v[i * 4 + k] = d * 42000f + (x * a + y * b) * s;
-                    uv[i * 4 + k] = new Vector2(a * 0.5f + 0.5f, b * 0.5f + 0.5f);
-                }
-                int q = i * 4, o = i * 6;
-                t[o] = q; t[o + 1] = q + 1; t[o + 2] = q + 2; t[o + 3] = q; t[o + 4] = q + 2; t[o + 5] = q + 3;
-            }
-            var m = new Mesh { name = "RiverStars" };
-            m.vertices = v; m.uv = uv; m.triangles = t; m.RecalculateBounds();
-            var g = Child("RiverStars", parent, Vector3.zero, River);
-            Show(g, m, WorldArt.Glow(FX.Sprite(FX.SprStar), tint[c], 3000));
-            g.GetComponent<MeshRenderer>().sortingOrder = -21;
-        }
-    }
-
-    static readonly Quaternion River = Quaternion.Euler(28f, 40f, 34f);
-
-    static Texture2D skyTex, coronaTex;
-    static Texture2D SkyTex()
-    {
-        if (skyTex != null) return skyTex;
-        const int W = 512, H = 256;
-        var px = new Color32[W * H];
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-            {
-                float u = (x + 0.5f) / W, v = (y + 0.5f) / H, lat = v - 0.5f;
-                Color c = Color.black;
-                float heart = Mathf.Exp(-Around(u, 0.3f) * Around(u, 0.3f) / 0.012f);
-                float wide = 0.055f + 0.05f * heart, wave = lat + 0.02f * Mathf.Sin(u * Mathf.PI * 4f);
-                float band = Mathf.Exp(-wave * wave / (wide * wide));
-                if (band > 0.004f)
-                {
-                    float soft = WorldArt.Fbm(u, v, 6, 211, 4), lane = 1f - Mathf.Abs(WorldArt.Fbm(u, v, 5, 223, 4) * 2f - 1f);
-                    float dust = Mathf.Clamp01((lane - 0.8f) * 6f) * Mathf.Exp(-wave * wave / 0.0016f);
-                    float glow = band * (0.25f + 1.1f * soft * soft) * (0.55f + 0.9f * heart) * (1f - 0.8f * dust);
-                    c += Color.Lerp(new Color(0.34f, 0.42f, 0.72f), new Color(0.95f, 0.74f, 0.5f), heart * 0.8f + soft * 0.2f) * glow * 0.46f;
-                }
-                c += Cloud(u, v, 0.62f, 0.6f, 0.1f, 0.075f, 307, new Color(0.75f, 0.2f, 0.4f), new Color(0.3f, 0.3f, 0.95f));
-                c += Cloud(u, v, 0.86f, 0.4f, 0.075f, 0.09f, 331, new Color(0.1f, 0.6f, 0.62f), new Color(0.2f, 0.32f, 0.9f));
-                c += Cloud(u, v, 0.1f, 0.63f, 0.09f, 0.06f, 353, new Color(0.9f, 0.45f, 0.18f), new Color(0.6f, 0.16f, 0.3f));
-                // Full-strength colour with the light in alpha keeps 8 bits smooth down in the dark.
-                float peak = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
-                if (peak > 0f) c /= peak;
-                c.a = Mathf.Clamp01(peak); // nothing there must mean no light, not black at full strength
-                px[y * W + x] = c;
-            }
-        skyTex = new Texture2D(W, H, TextureFormat.RGBA32, false) { name = "sky", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-        skyTex.SetPixels32(px);
-        skyTex.Apply(false, true);
-        return skyTex;
-    }
-
-    static float Around(float u, float at) { float d = Mathf.Abs(u - at); return d > 0.5f ? 1f - d : d; }
-
-    static Color Cloud(float u, float v, float cu, float cv, float ru, float rv, int seed, Color inner, Color outer)
-    {
-        float x = Around(u, cu) / ru, y = (v - cv) / rv, d = x * x + y * y;
-        if (d > 5f) return Color.clear;
-        float n = WorldArt.Fbm(u, v, 9, seed, 5), wisp = 1f - Mathf.Abs(WorldArt.Fbm(u, v, 12, seed + 5, 4) * 2f - 1f);
-        float a = Mathf.Exp(-d * (0.9f + 1.4f * (1f - n))) * Mathf.Clamp01(n * 2.2f - 0.55f) * (0.35f + 0.9f * wisp * wisp);
-        return Color.Lerp(inner, outer, Mathf.Clamp01(d * 0.7f)) * a * 0.42f;
-    }
-
-    // The star's own glare: a corona with uneven rays, always face-on because
-    // the star is carried with the camera.
-    public static void Corona(Transform star, Vector3 sunDir)
-    {
-        if (coronaTex == null)
-        {
-            const int S = 256;
-            var px = new Color32[S * S];
-            for (int y = 0; y < S; y++)
-                for (int x = 0; x < S; x++)
-                {
-                    float nx = (x + 0.5f) / S * 2f - 1f, ny = (y + 0.5f) / S * 2f - 1f, r = Mathf.Sqrt(nx * nx + ny * ny);
-                    float a = Mathf.Atan2(ny, nx) / (Mathf.PI * 2f) + 0.5f;
-                    float ray = WorldArt.Fbm(a, 0.5f, 14, 401, 3), edge = Mathf.Clamp01(1f - r);
-                    float g = 0.95f * Mathf.Exp(-r * r * 60f) + 0.42f * Mathf.Exp(-r * 7f) + 0.5f * Mathf.Pow(ray, 3f) * Mathf.Exp(-r * 4.5f);
-                    px[y * S + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(g * Mathf.Min(1f, edge * 3f)));
-                }
-            coronaTex = new Texture2D(S, S, TextureFormat.RGBA32, true) { name = "corona", wrapMode = TextureWrapMode.Clamp };
-            coronaTex.SetPixels32(px);
-            coronaTex.Apply(true, true);
-        }
-        var g2 = Child("Corona", star, Vector3.zero, Quaternion.LookRotation(sunDir));
-        g2.transform.localScale = Vector3.one * 15f;
-        Show(g2, WorldArt.Quad(), WorldArt.Glow(coronaTex, new Color(1f, 0.86f, 0.62f), 3000));
-        g2.GetComponent<MeshRenderer>().sortingOrder = -19;
     }
 }

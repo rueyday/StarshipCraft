@@ -14,7 +14,6 @@ public class Railway : MonoBehaviour
     const int Spans = 10; // to a stretch
 
     SurfaceWorld world;
-    System.Random rng;
     bool dead;
     Material mat;
     Color wall, trim, accent, lit;
@@ -56,7 +55,6 @@ public class Railway : MonoBehaviour
         go.transform.SetParent(world.transform, false);
         var r = go.AddComponent<Railway>();
         r.world = world;
-        r.rng = new System.Random(seed);
         r.dead = Settlement.Ruined(kind);
         r.mat = SurfaceWorld.Plain;
         Color plaza = Settlement.Plaza(kind);

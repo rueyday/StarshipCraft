@@ -22,6 +22,6 @@ cp "$U"/Managed/UnityEngine/*.dll "$OUT/"
 echo "== validate tables =="
 "$MCS" -langversion:latest -nowarn:0649 -r:"$REFS" -r:"$OUT/game.dll" \
     -out:"$OUT/validate.exe" "$ROOT/Tools/headless/Validate.cs"
-(cd "$OUT" && MONO_PATH="$OUT" "$MONO" validate.exe)
+(cd "$OUT" && MONO_PATH="$OUT" "$MONO" validate.exe "$ROOT")
 
 echo "== all headless checks passed =="

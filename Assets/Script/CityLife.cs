@@ -85,7 +85,7 @@ public class CityLife : MonoBehaviour
         if (Near == Door.Garage && Wanted == 0)
         {
             if (!TouchControls.Enabled && !gm.MapShown)
-                for (int i = 0; i < 4; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i)) askBuy = i;
+                for (int i = 0; i < 4; i++) if (Keys.Fixed(KeyCode.Alpha1 + i, Keys.Walking)) askBuy = i;
             if (askBuy >= 0) Buy(gm, askBuy);
         }
         if (Near == Door.Bank && askUse && !cracking) StartRobbery(gm);
@@ -126,7 +126,7 @@ public class CityLife : MonoBehaviour
         int have = bike ? BikeMod : JetMod;
         if (have >= MaxMod) return;
         int cost = (bike ? BikeCost : JetCost)[have];
-        if (!Progression.TrySpend(cost)) { gm.AnnounceMsg("NOT ENOUGH CREDITS"); SFX.Ui(SFX.Id.Click, 0.6f, 0.6f); return; }
+        if (!Progression.TrySpend(cost)) { gm.AnnounceMsg("NOT ENOUGH CREDITS"); SFX.Ui(SFX.Id.Deny, 0.8f); return; }
         Campaign.SetFlag((bike ? "BIKE:" : "JET:") + (have + 1));
         Progression.Flush();
         gm.AnnounceMsg(bike ? "SPEEDER TUNED — FASTER, AND LOUDER" : "BIGGER CELLS — THE JETPACK FLIES LONGER");
@@ -159,7 +159,7 @@ public class CityLife : MonoBehaviour
         Crack01 = 0f;
         alarmT = 0f;
         Raise(2);
-        moreT = 4f; // a head start before the first riders turn up
+        moreT = 6f; // a head start before the first riders turn up
         gm.AnnounceMsg("ALARM! STAY BY THE VAULT");
         if (world.Folk != null) world.Folk.Panic(bankAt, 90f);
     }
@@ -167,7 +167,7 @@ public class CityLife : MonoBehaviour
     void Crack(GameManager gm, Vector3 me, bool walking, float dt)
     {
         alarmT -= dt;
-        if (alarmT <= 0f) { alarmT = 0.7f; SFX.Play(SFX.Id.Confirm, bankAt, 0.8f, 0.55f); FX.Flash(bankAt + Vector3.up * 7f, new Color(1f, 0.15f, 0.1f), 6f, 0.4f); }
+        if (alarmT <= 0f) { alarmT = 0.7f; SFX.Play(SFX.Id.Klaxon, bankAt, 0.9f); FX.Flash(bankAt + Vector3.up * 7f, new Color(1f, 0.15f, 0.1f), 6f, 0.4f); }
         if (!walking || Flat(bankAt - me) > 9f)
         {
             cracking = false;
@@ -220,7 +220,7 @@ public class CityLife : MonoBehaviour
         Campaign.SetFlag("BANK:" + def.name);
         Progression.Flush();
         gm.AnnounceMsg(how + "   +" + take + " CREDITS");
-        SFX.Ui(SFX.Id.Warp, 0.6f, 1.6f);
+        SFX.Ui(SFX.Id.Coin, 0.9f);
     }
 
     void Busted(GameManager gm)
@@ -343,7 +343,13 @@ public class CityLife : MonoBehaviour
         Vector3 clear = at - me; clear.y = 0f; // alongside, never on top
         if (clear.magnitude < 2.6f) { Vector3 aside = clear.sqrMagnitude > 0.01f ? clear.normalized : Vector3.right; at.x = me.x + aside.x * 2.6f; at.z = me.z + aside.z * 2.6f; }
         var town = world.TownAt(at);
-        if (town != null && town.Raised && !town.Walkable(at - town.transform.position)) { at = r.at; r.speed *= 0.6f; r.yaw += 90f * dt; }
+        if (town != null && town.Raised && !town.Walkable(at - town.transform.position))
+        {
+            // Along the wall: nose to it, half of them never arrived.
+            Vector3 mid = town.transform.position, along = new Vector3(at.x, at.y, r.at.z), across = new Vector3(r.at.x, at.y, at.z);
+            at = town.Walkable(along - mid) ? along : town.Walkable(across - mid) ? across : r.at;
+            r.speed = Mathf.Max(Mathf.Min(r.speed, 9f), r.speed - 60f * dt);
+        }
         at.y = Mathf.Lerp(r.at.y, world.Center.y + world.HeightAt(at), 1f - Mathf.Exp(-dt * 10f));
         r.at = at;
         r.suit.Tick(FigureRig.Act.Ride, 0f, dt);
@@ -368,7 +374,7 @@ public class CityLife : MonoBehaviour
             float a = want + (i % 2 == 0 ? 1f : -1f) * ((i + 1) / 2) * 32f;
             Vector3 dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
             bool open = true;
-            for (float d = 3f; d <= look && open; d += 3f)
+            for (float d = 1.5f; d <= look && open; d += 1.5f)
             {
                 Vector3 p = local + dir * d;
                 open = town.Walkable(p) || p.x * p.x + p.z * p.z > town.Radius * town.Radius;
@@ -445,7 +451,7 @@ public class CityLife : MonoBehaviour
         Status = Wanted == 0 ? "" : cracking ? "CRACKING THE VAULT" : Seen ? (Hot > 0 ? "CARRYING " + Hot : "THEY SEE YOU")
                : "LOSING THEM  " + Mathf.CeilToInt(CoolTime - cool);
         Prompt = Near == Door.Bank && !cracking && Wanted == 0
-            ? Emptied && !Campaign.Asks("ROB") ? "THE VAULT IS EMPTY FOR NOW" : Settlement.Ruined(world.Kind) ? "E  —  BREAK INTO THE VAULT" : "E  —  ROB THE BANK" : "";
+            ? Emptied && !Campaign.Asks("ROB") ? "THE VAULT IS EMPTY FOR NOW" : Settlement.Ruined(world.Kind) ? Keys.Prompt(Key.Use, "BREAK INTO THE VAULT") : Keys.Prompt(Key.Use, "ROB THE BANK") : "";
         if (Near != Door.Garage) return;
         Menu[0] = mending ? "REPAIRING…" : "REPAIR SHIP   FREE";
         Menu[1] = BikeMod >= MaxMod ? "SPEEDER   FULLY TUNED" : "TUNE SPEEDER   " + BikeCost[BikeMod];
